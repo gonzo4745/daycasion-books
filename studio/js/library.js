@@ -1,8 +1,9 @@
 // ScrapCasion Studio: the photo library. Memories from ALL of the member's Memory Profiles (filter by profile, year,
 // words), their photos, titles, stories and dates; and photos uploaded just for scrapbooks (no memory is made).
-// Memories are only read: a scrapbook points at their photos and copies their words.
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=b8eddd3961';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=b8eddd3961';
+// Memories are only read: a scrapbook points at their photos and copies their words. A non-subscriber's Gathering
+// scrapbook uses uploaded photos only (uploadsOnly); uploads name the scrapbook they're for (Gathering limits).
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=05d962bc4b';
+import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=05d962bc4b';
 
 const fmtMemDate = (d, p) => {
   if (!d) return '';
@@ -12,8 +13,8 @@ const fmtMemDate = (d, p) => {
   return dt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 };
 
-export function libraryPanel({ canEdit, onPick, registerMedia }) {
-  const S = { sub: 'memories', profiles: null, years: [], selProfiles: new Set(), year: '', q: '', items: [], total: 0, loading: false, uploads: null };
+export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null, uploadsOnly = false }) {
+  const S = { sub: uploadsOnly ? 'uploads' : 'memories', profiles: null, years: [], selProfiles: new Set(), year: '', q: '', items: [], total: 0, loading: false, uploads: null };
   const node = h('div', { class: 'sc-pane sc-library' });
   const drag = (item) => ({ draggable: 'true', ondragstart: (e) => { e.dataTransfer.setData('text/x-scrap', JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copy'; } });
   const photoItem = (k, id, info, ar) => ({ kind: 'photo', src: { k, id }, media: info, ar });
@@ -47,7 +48,7 @@ export function libraryPanel({ canEdit, onPick, registerMedia }) {
         const k = Math.min(1, 480 / Math.max(w, hgt)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(hgt * k);
         c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
         const thumb = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82));
-        const b = await rpc('dc_scrap_upload_begin', { p_mime: f.type, p_bytes: f.size, p_file_name: f.name });
+        const b = await rpc('dc_scrap_upload_begin', { p_mime: f.type, p_bytes: f.size, p_file_name: f.name, ...(projectId ? { p_project_id: projectId } : {}) });
         await upload('scrapcasion', b.path, f, f.type);
         await upload('scrapcasion', b.thumb_path, thumb, 'image/jpeg');
         await rpc('dc_scrap_upload_complete', { p_upload_id: b.id, p_width: w, p_height: hgt });
@@ -79,7 +80,7 @@ export function libraryPanel({ canEdit, onPick, registerMedia }) {
         date ? textBtn('+ Date', date, { font: 'dmsans', size: 12, weight: 700, ls: 0.1, color: '#8C6A48' }, 200, 24) : null));
   }
   function render() {
-    const sub = h('div', { class: 'sc-subtabs', role: 'tablist' }, [['memories', 'From my memories'], ['uploads', 'Uploaded photos']].map(([id, label]) =>
+    const sub = h('div', { class: 'sc-subtabs', role: 'tablist' }, (uploadsOnly ? [['uploads', 'Uploaded photos']] : [['memories', 'From my memories'], ['uploads', 'Uploaded photos']]).map(([id, label]) =>
       h('button', { type: 'button', role: 'tab', 'aria-selected': S.sub === id ? 'true' : 'false', class: `sc-subtab${S.sub === id ? ' on' : ''}`, dataset: { testid: `lib-${id}` },
         onclick: () => { S.sub = id; if (id === 'uploads' && !S.uploads) loadUploads(); render(); } }, label)));
     let body;
@@ -110,7 +111,7 @@ export function libraryPanel({ canEdit, onPick, registerMedia }) {
     }
     node.replaceChildren(sub, body);
   }
-  loadProfiles().then(() => search());
+  if (uploadsOnly) loadUploads(); else loadProfiles().then(() => search());
   render();
   return { node };
 }

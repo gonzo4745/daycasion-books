@@ -104,6 +104,7 @@
     const list = [...books.values()].sort((a, b) => (b.open - a.open) || String(a.oldest).localeCompare(String(b.oldest)));
     X.show(X.page(el('section', { class: 'card' }, el('h1', { text: 'Book Revision Requests' }),
       el('p', { class: 'muted', text: 'Hardcover proofs whose customers asked our team for help. Open a book to see its requests, correct it in a private draft and publish the corrected proof.' }),
+      el('p', { class: 'small' }, el('a', { href: '#/staff/gatherings', 'data-testid': 'staff-gatherings', text: 'ScrapCasion Gatherings' }), ' (DayCasion administration)'),
       list.length ? el('ul', { class: 'reqbooks' }, list.map(row)) : el('p', { text: 'No requests.' }),
       (r.data.failed_revisions || []).length ? el('p', { class: 'err small', text: `${plural(r.data.failed_revisions.length, 'revised proof')} didn't finish (see the app's administrator list).` }) : null)));
   }

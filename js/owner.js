@@ -680,6 +680,9 @@
     if (!session) return viewSignIn();
     const m = location.hash.match(/^#\/book\/([0-9a-f-]{36})$/i);
     if (m) return viewBook(m[1]);
+    // Gatherings (DayCasion administration only: the dc_gathering_admin_* functions refuse everyone else)
+    const ga = location.hash.match(/^#\/staff\/gatherings(?:\/([0-9a-f-]{36}))?$/i);
+    if (ga && window.DcGatherings) return window.DcGatherings.route(staffCtx, { id: ga[1] || null });
     // the staff workspace (DayCasion staff only: every call is refused by the server for anyone else)
     const st = location.hash.match(/^#\/staff(?:\/([0-9a-f-]{36}))?(?:\/(read|draft)(?:\/(\d{1,4}))?)?$/i);
     if (st && window.DcStaff) return window.DcStaff.route(staffCtx, { orderId: st[1] || null, view: st[2] || null, page: Number(st[3] || 0) });

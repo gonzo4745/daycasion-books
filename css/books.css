@@ -351,3 +351,15 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 .cmp-pair figcaption { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .cmp-pair img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
 @media (max-width: 640px) { .cmp-pair { grid-template-columns: 1fr; } }
+/* staff workspace: ScrapCasion Gatherings (DayCasion administration) */
+.gform .grow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+@media (max-width: 640px) { .gform .grow2 { grid-template-columns: 1fr; } }
+.gform input[type=date], .gform input[type=number], .gform input[type=datetime-local] { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.gform .check { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.gfacts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0; }
+.gfacts dt { font-weight: 600; } .gfacts dd { margin: 0; }
+.gcode { font: 700 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; text-align: center; padding: 14px; border: 1px dashed var(--line); border-radius: 12px; user-select: all; }
+.gtable-wrap { overflow-x: auto; }
+.gtable { border-collapse: collapse; width: 100%; font-size: 14px; }
+.gtable th, .gtable td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ghistory { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }

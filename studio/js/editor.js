@@ -1,12 +1,12 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=b8eddd3961';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=b8eddd3961';
-import { Doc } from './doc.js?v=b8eddd3961';
-import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=b8eddd3961';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=b8eddd3961';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=b8eddd3961';
-import { libraryPanel } from './library.js?v=b8eddd3961';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=05d962bc4b';
+import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=05d962bc4b';
+import { Doc } from './doc.js?v=05d962bc4b';
+import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=05d962bc4b';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=05d962bc4b';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=05d962bc4b';
+import { libraryPanel } from './library.js?v=05d962bc4b';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -21,7 +21,11 @@ export async function editorView(projectId, $app) {
     $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-card sc-narrow' }, h('p', { class: 'sc-error' }, e.message), btn('Back to my scrapbooks', () => { location.hash = '#/'; }, { kind: 'primary' }))));
     return;
   }
-  const canEdit = state.home ? state.home.can_edit !== false : true;
+  // per scrapbook (the server decides): regular scrapbooks need ScrapCasion and a plan; a Gathering scrapbook needs a
+  // subscription or the Gathering's open access window
+  const canEdit = project.can_edit ?? (state.home ? state.home.can_edit !== false : true);
+  // non-subscribers make their Gathering scrapbook with photos they upload (memory photos are part of the plan)
+  const uploadsOnly = !!project.gathering_id && !(state.home && state.home.subscriber);
   const E = { cur: project.pages[1]?.id || project.pages[0].id, sel: null, zoom: 'fit', crop: false, guides: true, editingText: null, clip: null, mode: null };
   // ---- photos: where each one is and its shape
   const media = new Map(project.media.filter((m) => m.ok).map((m) => [`${m.k}:${m.id}`, { bucket: m.bucket, path: m.path, thumb: m.thumb, ar: m.width && m.height ? m.width / m.height : null }]));
@@ -88,7 +92,7 @@ export async function editorView(projectId, $app) {
   const stripBar = h('div', { class: 'sc-strip-bar' });
   const root = h('div', { class: 'sc-editor' + (canEdit ? '' : ' readonly') }, top, h('div', { class: 'sc-ed-body' }, left, h('div', { class: 'sc-center-col' }, stageWrap, h('div', { class: 'sc-strip-wrap' }, stripBar, strip)), right));
   $app.replaceChildren(root);
-  if (!canEdit) toast('A DayCasion plan is needed to edit. You can look through this scrapbook.', 'error');
+  if (!canEdit) toast(project.gathering_id ? 'Your access to this Gathering scrapbook has ended. You can look through it.' : 'A DayCasion plan is needed to edit. You can look through this scrapbook.', 'error');
 
   // ---- zoom and drawing
   const zoomVal = () => (E.zoom === 'fit' ? fitZoom() : E.zoom);
@@ -356,7 +360,7 @@ export async function editorView(projectId, $app) {
   let tab = 'photos';
   const tabBar = h('nav', { class: 'sc-tabs', role: 'tablist' }), panel = h('div', { class: 'sc-panel' });
   left.append(tabBar, panel);
-  const lib = libraryPanel({ canEdit, onPick: (item) => placeItem(item), registerMedia, onUploadsChanged: () => {} });
+  const lib = libraryPanel({ canEdit, onPick: (item) => placeItem(item), registerMedia, onUploadsChanged: () => {}, projectId: project.id, uploadsOnly });
   function renderLeft() {
     tabBar.replaceChildren(...TABS.map(([id, label, ic]) => h('button', { type: 'button', role: 'tab', class: `sc-tab${tab === id ? ' on' : ''}`, 'aria-selected': tab === id ? 'true' : 'false',
       dataset: { testid: `tab-${id}` }, onclick: () => { tab = id; renderLeft(); } }, icon(ic, 20), h('span', {}, label))));
