@@ -6,14 +6,14 @@
   const CFG = window.DC_BOOKS_CONFIG;
 
   /** fetch with JSON in/out; never throws (offline -> { ok: false, offline: true }). */
-  async function call(url, { method = 'GET', headers = {}, body, token } = {}) {
+  async function call(url, { method = 'GET', headers = {}, body, token, raw } = {}) {
     const h = { apikey: CFG.publishableKey, ...headers };
-    if (body !== undefined) h['Content-Type'] = 'application/json';
+    if (body !== undefined && !raw) h['Content-Type'] = 'application/json';
     if (token) h.Authorization = 'Bearer ' + token;
     let res;
     try {
       res = await fetch(url, { method, headers: h, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
-        body: body === undefined ? undefined : JSON.stringify(body) });
+        body: body === undefined ? undefined : raw ? body : JSON.stringify(body) });
     } catch (e) { return { ok: false, status: 0, data: null, offline: true }; }
     const text = await res.text();
     let data = null; try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }

@@ -1,12 +1,12 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=05d962bc4b';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=05d962bc4b';
-import { Doc } from './doc.js?v=05d962bc4b';
-import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=05d962bc4b';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=05d962bc4b';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=05d962bc4b';
-import { libraryPanel } from './library.js?v=05d962bc4b';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=6b6bf8c57e';
+import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=6b6bf8c57e';
+import { Doc } from './doc.js?v=6b6bf8c57e';
+import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=6b6bf8c57e';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=6b6bf8c57e';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=6b6bf8c57e';
+import { libraryPanel } from './library.js?v=6b6bf8c57e';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -26,6 +26,9 @@ export async function editorView(projectId, $app) {
   const canEdit = project.can_edit ?? (state.home ? state.home.can_edit !== false : true);
   // non-subscribers make their Gathering scrapbook with photos they upload (memory photos are part of the plan)
   const uploadsOnly = !!project.gathering_id && !(state.home && state.home.subscriber);
+  // a Gathering's book rules: at most 80 pages; a corporate event's logo zone on the front cover
+  let ginfo = null;
+  if (project.gathering_id) { try { ginfo = await rpc('dc_gathering_studio_info', { p_gathering: project.gathering_id }); } catch (e) { /* the server still checks */ } }
   const E = { cur: project.pages[1]?.id || project.pages[0].id, sel: null, zoom: 'fit', crop: false, guides: true, editingText: null, clip: null, mode: null };
   // ---- photos: where each one is and its shape
   const media = new Map(project.media.filter((m) => m.ok).map((m) => [`${m.k}:${m.id}`, { bucket: m.bucket, path: m.path, thumb: m.thumb, ar: m.width && m.height ? m.width / m.height : null }]));
@@ -123,6 +126,12 @@ export async function editorView(projectId, $app) {
       if (page().kind === 'page') g(pageIndex() % 2 ? b.bleed.l : b.bleed.l + b.trimW - 18, b.bleed.t, 18, b.trimH, 'gutter', null);
       if (page().kind === 'cover') g(0, b.bleed.t, b.safe.l, b.trimH, 'gutter', null);
     }
+    // the employer logo prints here on the front cover (shown even with the guides hidden: it covers what's under it)
+    if (page().kind === 'cover' && ginfo?.has_logo) {
+      const lb = ginfo.logo_box || {}, bw = lb.box_w_pt ?? 144, bh = lb.box_h_pt ?? 44, top = lb.top_pt ?? 36;
+      parts.push(h('div', { class: 'sc-guide logo', dataset: { testid: 'logo-zone' }, style: { left: `${(b.bleed.l + (b.trimW - bw) / 2) * k()}px`, top: `${(b.bleed.t + top) * k()}px`,
+        width: `${bw * k()}px`, height: `${bh * k()}px` } }, h('span', {}, `${ginfo.employer_name || 'Company'} logo prints here`)));
+    }
     for (const sg of E.snapLines || []) parts.push(h('div', { class: 'sc-snap', style: sg.v ? { left: `${(sg.v + b.bleed.l) * K}px`, top: 0, height: '100%' } : { top: `${(sg.h + b.bleed.t) * K}px`, left: 0, width: '100%' } }));
     const el = selected();
     if (el) {
@@ -187,6 +196,7 @@ export async function editorView(projectId, $app) {
   function addPage(data = { bg: { color: '#FFFFFF' }, els: [] }) {
     const np = { id: uuid(), kind: 'page', data: structuredClone(data) };
     const at = Math.max(1, pageIndex() + 1);
+    if (ginfo?.max_pages && doc.pages.length - 1 >= ginfo.max_pages) { toast(`A Gathering scrapbook can have up to ${ginfo.max_pages} pages after the cover.`, 'error'); return; }
     if (doc.pages.length - 1 >= (state.home?.hardcover?.pricing?.max_pages || 300)) { toast('A scrapbook can have up to 300 pages.', 'error'); return; }
     doc.change([np.id], () => { doc.pages.splice(at, 0, np); });
     E.cur = np.id; E.sel = null; renderAll();

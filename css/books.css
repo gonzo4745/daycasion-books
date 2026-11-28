@@ -363,3 +363,10 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 .gtable { border-collapse: collapse; width: 100%; font-size: 14px; }
 .gtable th, .gtable td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ghistory { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+/* Gatherings: orders and billing (Section 2) */
+.glines { display: flex; flex-direction: column; gap: 6px; }
+.gline { display: grid; grid-template-columns: 190px 1fr 80px 110px auto; gap: 6px; align-items: center; }
+.gline input, .gline select, .gform input[type=text], .gform input[type=file], .gform select { width: 100%; box-sizing: border-box; font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+@media (max-width: 640px) { .gline { grid-template-columns: 1fr 1fr; } }
+.glogo, .gnewinv { margin: 14px 0; }
+.gnewinv summary { cursor: pointer; font-weight: 600; }

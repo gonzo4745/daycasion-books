@@ -1,16 +1,20 @@
 // ScrapCasion Studio: the preview. The pages shown are images made from the book's print files (the same files the
 // DayCasion app shows for the final approval and RPI prints), so what you see here is what will be printed.
 // Anything that needs attention (a photo that may print soft, text that doesn't fit its box, an item near the edge
-// that may be trimmed, blank pages added) is listed with its page. Approval and ordering happen in the app.
-import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=05d962bc4b';
-import { rpc, signed } from './api.js?v=05d962bc4b';
-import { isDesktop, state } from './app.js?v=05d962bc4b';
+// that may be trimmed, blank pages added) is listed with its page. Regular scrapbooks are approved and ordered in the
+// app; Gathering scrapbooks are approved and ordered here (gorder.js).
+import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=6b6bf8c57e';
+import { rpc, signed } from './api.js?v=6b6bf8c57e';
+import { isDesktop, state } from './app.js?v=6b6bf8c57e';
+import { gatheringPanel } from './gorder.js?v=6b6bf8c57e';
 
 const WARN = {
   photo_soft: (w) => `A photo may print slightly soft (about ${w.ppi} pixels per inch). A larger version of the photo, or a smaller photo box, prints sharper.`,
   photo_blurry: (w) => `A photo will print blurry (about ${w.ppi} pixels per inch). Make its box smaller or use a larger photo.`,
   text_overflow: () => 'Some text doesn’t fit its box and is cut off. Make the box bigger or the text smaller.',
   near_edge: () => 'Text or a sticker is close to the edge of the page and may be trimmed. Move it inside the dotted safe line.',
+  logo_overlap: (w) => w.kind === 'text' ? 'Text on the front cover is under the area at the top where your company’s logo prints. Move the text away from the logo area in the editor, then make a new preview: this book can’t be approved until then.'
+    : 'Something on the front cover is under the area at the top where your company’s logo prints, so the logo will cover it. You can move it in the editor.',
   blank_pages_added: (w) => `${w.count} blank page${w.count === 1 ? ' was' : 's were'} added at the end: printed books have at least 20 pages and an even number of pages.`,
 };
 const pageName = (p) => (p == null ? '' : p === 0 ? 'Cover' : `Page ${p}`);
@@ -48,7 +52,16 @@ export async function previewView(projectId, $app) {
   const canEdit = project.can_edit ?? home.can_edit;
   const web = !!project.gathering_id; // a Gathering scrapbook: approved and ordered here (web), never in the app
   let orderId = null;
-  if (pr && pr.current && pr.status !== 'failed') orderId = pr.order_id;
+  // a Gathering book that was already ordered: that book (its status, tracking and extra copies) unless the
+  // scrapbook was changed since and a new preview is current
+  let ordered = null;
+  if (web && !(pr && pr.current && pr.status !== 'failed')) {
+    for (const o of (home.orders || []).filter((x) => x.project_id === projectId && x.stage === 'print').sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
+      try { const p = await rpc('dc_scrap_proof', { p_order_id: o.id }); if (p.current) { ordered = o.id; break; } } catch (e) { /* a copies order has no proof */ }
+    }
+  }
+  if (ordered) orderId = ordered;
+  else if (pr && pr.current && pr.status !== 'failed') orderId = pr.order_id;
   else if (isDesktop() && canEdit) orderId = await makeNew();
   else if (pr) orderId = pr.order_id;
   else { wrap.replaceChildren(h('div', { class: 'sc-card sc-narrow' }, h('p', {}, 'There\u2019s no preview of this scrapbook yet. Make one in ScrapCasion Studio on a computer.'))); return; }
@@ -94,23 +107,23 @@ export async function previewView(projectId, $app) {
   const step = (d) => { const pages = manifest.pages.length; if (spread) { at = at === 0 ? (d > 0 ? 1 : 0) : at === 1 && d < 0 ? 0 : Math.max(0, Math.min(pages - 1, (at % 2 ? at - 1 : at) + 2 * d)); if (at < 0) at = 0; } else at = Math.max(0, Math.min(pages - 1, at + d)); show(); };
   const warnings = (proof.warnings || []);
   const total = proof.price_cents != null ? proof.price_cents + (proof.shipping_cents || 0) : null;
+  const rerender = () => previewView(projectId, $app);
   const side = h('aside', { class: 'sc-proof-side' },
     !proof.current ? h('div', { class: 'sc-note warn', dataset: { testid: 'outdated' } }, h('div', {}, h('strong', {}, 'This preview is out of date.'),
       h('p', {}, 'The scrapbook was changed after this preview was made. Make a new preview before approving.'),
       isDesktop() && canEdit ? btn('Make a new preview', async () => { const id = await makeNew(); if (id) previewView(projectId, $app); }, { kind: 'primary', testid: 'remake' }) : null)) : null,
-    h('h2', {}, 'Printed hardcover'), h('p', { dataset: { testid: 'price' } }, `8 × 10 in hardcover, ${proof.page_count} pages: ${money(proof.price_cents)}`, h('br'), `Standard shipping ${money(proof.shipping_cents)} (contiguous US and Washington, DC)`),
-    total ? h('p', {}, h('strong', {}, `Total ${money(total)}`)) : null,
-    h('p', { class: 'sc-small sc-muted' }, `Preview made ${fmtDate(proof.created_at)}. The price is guaranteed until ${fmtDate(proof.quote_expires_at)}.`),
+    web ? null : h('h2', {}, 'Printed hardcover'), web ? null : h('p', { dataset: { testid: 'price' } }, `8 × 10 in hardcover, ${proof.page_count} pages: ${money(proof.price_cents)}`, h('br'), `Standard shipping ${money(proof.shipping_cents)} (contiguous US and Washington, DC)`),
+    !web && total ? h('p', {}, h('strong', {}, `Total ${money(total)}`)) : null,
+    h('p', { class: 'sc-small sc-muted' }, web ? `Preview made ${fmtDate(proof.created_at)}.` : `Preview made ${fmtDate(proof.created_at)}. The price is guaranteed until ${fmtDate(proof.quote_expires_at)}.`),
     h('h3', {}, warnings.length ? 'Please check' : 'Ready to print'),
     warnings.length ? h('ul', { class: 'sc-warnings', dataset: { testid: 'warnings' } }, warnings.map((w) => h('li', {}, w.page != null ? h('button', { type: 'button', class: 'sc-link', onclick: () => { at = w.page; show(); } }, pageName(w.page)) : null, ' ', (WARN[w.code] || (() => w.code))(w))))
       : h('p', { class: 'sc-muted' }, 'Nothing needs attention.'),
-    web ? h('div', { class: 'sc-note', role: 'note', dataset: { testid: 'web-order-note' } }, icon('book'), h('div', {}, h('strong', {}, 'Gathering scrapbooks are approved and ordered here'),
-      h('p', {}, 'You’ll review the final proof, approve it and order your printed hardcover here in ScrapCasion Studio. Ordering for Gathering scrapbooks is coming soon.'),
-      h('p', { class: 'sc-small sc-muted' }, 'Want to change something? Edit the scrapbook, then make a new preview.')))
+    web ? h('div', {}, gatheringPanel({ proof, orderId, rerender }),
+      proof.stage === 'preview' ? h('p', { class: 'sc-small sc-muted' }, 'Want to change something? Edit the scrapbook, then make a new preview.') : null)
     : h('div', { class: 'sc-note', role: 'note' }, icon('book'), h('div', {}, h('strong', {}, 'Approve and order in the DayCasion app'),
       h('p', {}, 'Open the DayCasion app, go to ScrapCasion and choose this scrapbook to review the final proof, approve it and order your eBook or printed hardcover.'),
       h('p', { class: 'sc-small sc-muted' }, 'Want to change something? Edit the scrapbook here, then make a new preview. A changed scrapbook always needs a new preview and approval.'))),
-    proof.approved && proof.current ? h('p', { class: 'sc-badge ok' }, 'You approved this preview in the app.') : null);
+    !web && proof.approved && proof.current ? h('p', { class: 'sc-badge ok' }, 'You approved this preview in the app.') : null);
   wrap.replaceChildren(h('div', { class: 'sc-preview-body' }, h('div', { class: 'sc-preview-main' },
     h('div', { class: 'sc-row center' }, btn('', () => step(-1), { ico: 'left', title: 'Previous', testid: 'prev' }), counter, btn('', () => step(1), { ico: 'right', title: 'Next', testid: 'next' }),
       h('span', { class: 'sc-sep' }), btn(spread ? 'Single pages' : 'Two-page spreads', (e) => { spread = !spread; e.currentTarget.querySelector('span').textContent = spread ? 'Single pages' : 'Two-page spreads'; show(); }, { kind: 'ghost' })),

@@ -2,8 +2,8 @@
 // words), their photos, titles, stories and dates; and photos uploaded just for scrapbooks (no memory is made).
 // Memories are only read: a scrapbook points at their photos and copies their words. A non-subscriber's Gathering
 // scrapbook uses uploaded photos only (uploadsOnly); uploads name the scrapbook they're for (Gathering limits).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=05d962bc4b';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=05d962bc4b';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=6b6bf8c57e';
+import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=6b6bf8c57e';
 
 const fmtMemDate = (d, p) => {
   if (!d) return '';

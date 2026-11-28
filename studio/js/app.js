@@ -7,11 +7,11 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered in the Studio (coming in a later release); every other scrapbook
 // keeps the app's approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=05d962bc4b';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=6b6bf8c57e';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, publicRpc } from './api.js?v=05d962bc4b';
-import { renderPage, baseCss } from './scrap/scene.js?v=05d962bc4b';
-import { pageBox } from './scrap/catalog.js?v=05d962bc4b';
+  updatePassword, publicRpc } from './api.js?v=6b6bf8c57e';
+import { renderPage, baseCss } from './scrap/scene.js?v=6b6bf8c57e';
+import { pageBox } from './scrap/catalog.js?v=6b6bf8c57e';
 
 export const ASSET = (p) => `assets/${p}`;
 const $app = document.getElementById('app');
@@ -106,6 +106,12 @@ async function joinNow() {
   const { code, info } = pendingJoin;
   try {
     const r = await rpc('dc_gathering_join', { p_code: code });
+    if (r?.needs_email_verification) {
+      const { verifyEmailBox } = await import('./gorder.js?v=6b6bf8c57e');
+      centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'join-verify' } }, logo(), h('h1', {}, info?.name || 'Join a Gathering'),
+        verifyEmailBox(() => joinNow(), { intro: 'To join, please confirm your email address first. We’ll email you a 6-digit code.' })));
+      return;
+    }
     if (!r?.ok) { pendingJoin = null; centered(h('div', { class: 'sc-card sc-signin' }, h('h1', {}, info?.name || 'Join a Gathering'),
       h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'join-error' } }, r?.error || 'You couldn’t join this Gathering.'), btn('Back', () => { location.hash = '#/'; route(); }, { kind: 'primary' }))); return; }
     pendingJoin = null;
@@ -287,7 +293,7 @@ function projectCard(p, desk) {
 }
 function orderRow(o) {
   const st = o.format === 'ebook' ? ({ queued: 'Being prepared', generating: 'Being prepared', ready: 'Ready to read', failed: 'Couldn’t be made' }[o.status] || o.status)
-    : ({ queued: 'Paid: preparing print files', generating: 'Paid: preparing print files', print_ready: 'Sent to the printer', submitted: 'At the printer', in_production: 'Being printed',
+    : ({ queued: o.payment === 'sponsored' ? 'Ordered: preparing print files' : 'Paid: preparing print files', generating: o.payment === 'sponsored' ? 'Ordered: preparing print files' : 'Paid: preparing print files', print_ready: 'Sent to the printer', submitted: 'At the printer', in_production: 'Being printed',
       shipped: 'Shipped', refunded: 'Refunded', cancelled: 'Cancelled by the printer: we’ll contact you', failed: 'Print files couldn’t be made: we’ll contact you' }[o.status] || o.status);
   return h('div', { class: 'sc-order' }, icon(o.format === 'ebook' ? 'book' : 'print'), h('div', {}, h('strong', {}, `${o.title || 'Scrapbook'} · ${o.format === 'ebook' ? 'eBook' : 'Printed hardcover'}`),
     h('p', { class: 'sc-muted' }, `${st}${o.shipment?.tracking?.number ? ` · tracking ${o.shipment.tracking.number}` : ''} · ${fmtDate(o.created_at)}`)));
@@ -338,11 +344,26 @@ export async function route() {
     return joinView(j[1] && !['register', 'signin'].includes(j[1]) ? j[1] : '');
   }
   if (!loadSession()) { signInView(); return; }
+  const back = new URLSearchParams(location.search);
+  if (['paid', 'cancelled'].includes(back.get('r'))) {
+    const oid = back.get('o') || '';
+    history.replaceState(null, '', location.pathname + location.hash);
+    toast(back.get('r') === 'paid' ? 'Thank you. Your payment was received and your order is being prepared.' : 'No payment was made.', back.get('r') === 'paid' ? '' : 'error');
+    // the payment confirmation (Stripe's webhook) usually arrives within seconds
+    for (let i = 0; i < 4 && back.get('r') === 'paid'; i++) {
+      try {
+        const home = state.home = await rpc('dc_scrap_home', { p_include_events: true });
+        const p = (home.orders || []).find((x) => x.id === oid)?.project_id;
+        if (p) { location.hash = `#/p/${p}/preview`; return; }
+      } catch (e) { break; }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=05d962bc4b'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=6b6bf8c57e'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) { location.hash = '#/'; return; }
-    const { editorView } = await import('./editor.js?v=05d962bc4b'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=6b6bf8c57e'); return editorView(m[1], $app);
   }
   return homeView();
 }
