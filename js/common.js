@@ -35,5 +35,36 @@
     const a = document.createElement('a'); a.href = url; a.rel = 'noopener noreferrer'; a.referrerPolicy = 'no-referrer';
     document.body.append(a); a.click(); a.remove();
   }
-  window.DcBooks = { CFG, call, familyTitle, periodLabel, fmtDate, errText, plainErr, download, el: window.DcFlipbook.el, icon: window.DcFlipbook.icon };
+  /** An in-page dialog instead of the browser's confirm / alert (those can close when someone clicks elsewhere). It
+   *  stays open until its own buttons are used (Esc and clicks outside do nothing). With run(), the action runs inside
+   *  the dialog: { error } keeps it open with the message; otherwise it closes and resolves with the result.
+   *  Cancel resolves null. testids: dc-modal, dcm-ok, dcm-cancel, dcm-error. */
+  function modal({ title, text = [], ok = 'OK', cancel = 'Cancel', danger = false, run }) {
+    const el = window.DcFlipbook.el;
+    return new Promise((resolve) => {
+      let finished = false;
+      const dlg = el('dialog', { class: 'dlg gmodal', 'aria-labelledby': 'dcm-h', 'data-testid': 'dc-modal', closedby: 'none' });
+      const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'dcm-error' });
+      const okBtn = el('button', { type: 'button', class: `btn${danger ? ' danger' : ''}`, text: ok, 'data-testid': 'dcm-ok' });
+      const cancelBtn = cancel ? el('button', { type: 'button', class: 'btn secondary', text: cancel, 'data-testid': 'dcm-cancel' }) : null;
+      const done = (v) => { finished = true; dlg.close(); dlg.remove(); resolve(v); };
+      okBtn.addEventListener('click', async () => {
+        err.textContent = '';
+        if (!run) return done(true);
+        okBtn.disabled = true; if (cancelBtn) cancelBtn.disabled = true; okBtn.textContent = 'Working…';
+        let res; try { res = await run(); } catch (e) { res = { error: 'That didn\'t work. Please try again.' }; }
+        okBtn.disabled = false; if (cancelBtn) cancelBtn.disabled = false; okBtn.textContent = ok;
+        if (res && res.error) { err.textContent = res.error; return; }
+        done(res || true);
+      });
+      if (cancelBtn) cancelBtn.addEventListener('click', () => done(null));
+      dlg.append(el('div', { class: 'dhead' }, el('h2', { id: 'dcm-h', text: title })),
+        el('div', { class: 'inner' }, ...[].concat(text).filter(Boolean).map((t) => el('p', { text: t })), err, el('div', { class: 'actions' }, cancelBtn, okBtn)));
+      dlg.addEventListener('cancel', (e) => e.preventDefault());
+      dlg.addEventListener('close', () => { if (!finished && dlg.isConnected) dlg.showModal(); }); // closed some other way: open again
+      document.body.append(dlg); dlg.showModal(); okBtn.focus();
+    });
+  }
+  const notice = (title, text) => modal({ title, text, cancel: null });
+  window.DcBooks = { CFG, call, familyTitle, periodLabel, fmtDate, errText, plainErr, download, modal, notice, el: window.DcFlipbook.el, icon: window.DcFlipbook.icon };
 })();

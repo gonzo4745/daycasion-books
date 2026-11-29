@@ -7,8 +7,8 @@
 //   family event: approve -> address and copies -> Stripe ($34.99 + $7.99 shipping per copy).
 //   afterwards: the order's status and tracking, and more copies of the same approved book (Stripe), until the
 //     attendee's access ends.
-import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=6b6bf8c57e';
-import { rpc, authed, ApiError } from './api.js?v=6b6bf8c57e';
+import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=1d21e83b3a';
+import { rpc, authed, ApiError } from './api.js?v=1d21e83b3a';
 
 const STATES = 'AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const STATUS = { approved: 'Waiting for payment', queued: 'Ordered: preparing print files', generating: 'Ordered: preparing print files', print_ready: 'Sent to the printer',

@@ -7,11 +7,11 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered in the Studio (coming in a later release); every other scrapbook
 // keeps the app's approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=6b6bf8c57e';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=1d21e83b3a';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, publicRpc } from './api.js?v=6b6bf8c57e';
-import { renderPage, baseCss } from './scrap/scene.js?v=6b6bf8c57e';
-import { pageBox } from './scrap/catalog.js?v=6b6bf8c57e';
+  updatePassword, publicRpc } from './api.js?v=1d21e83b3a';
+import { renderPage, baseCss } from './scrap/scene.js?v=1d21e83b3a';
+import { pageBox } from './scrap/catalog.js?v=1d21e83b3a';
 
 export const ASSET = (p) => `assets/${p}`;
 const $app = document.getElementById('app');
@@ -107,7 +107,7 @@ async function joinNow() {
   try {
     const r = await rpc('dc_gathering_join', { p_code: code });
     if (r?.needs_email_verification) {
-      const { verifyEmailBox } = await import('./gorder.js?v=6b6bf8c57e');
+      const { verifyEmailBox } = await import('./gorder.js?v=1d21e83b3a');
       centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'join-verify' } }, logo(), h('h1', {}, info?.name || 'Join a Gathering'),
         verifyEmailBox(() => joinNow(), { intro: 'To join, please confirm your email address first. We’ll email you a 6-digit code.' })));
       return;
@@ -360,10 +360,10 @@ export async function route() {
     }
   }
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=6b6bf8c57e'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=1d21e83b3a'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) { location.hash = '#/'; return; }
-    const { editorView } = await import('./editor.js?v=6b6bf8c57e'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=1d21e83b3a'); return editorView(m[1], $app);
   }
   return homeView();
 }

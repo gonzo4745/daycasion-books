@@ -370,3 +370,9 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 @media (max-width: 640px) { .gline { grid-template-columns: 1fr 1fr; } }
 .glogo, .gnewinv { margin: 14px 0; }
 .gnewinv summary { cursor: pointer; font-weight: 600; }
+/* Gatherings administration: in-page dialogs (stay open until Cancel or the action button) */
+.dlg.gmodal { width: min(520px, calc(100vw - 20px)); }
+.dlg.gmodal .inner { display: flex; flex-direction: column; gap: 10px; }
+.dlg.gmodal .inner p { margin: 0; }
+.dlg.gmodal .actions { justify-content: flex-end; margin-top: 4px; }
+.dlg.gmodal input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }

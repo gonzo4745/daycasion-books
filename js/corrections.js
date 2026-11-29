@@ -399,7 +399,7 @@
         el('p', { class: 'small muted', text: b.family === 'yir' ? 'Changed a name in the DayCasion app? We can use it on the title page.' : 'Changed a name or chapter title in the DayCasion app? We can use them on the title page and chapter headings.' }),
         el('button', { type: 'button', class: 'btn small secondary', disabled: detailsAdded,
           text: detailsAdded ? 'Added to your changes' : (b.family === 'yir' ? 'Update Title Page' : 'Update Title Page and Chapter Names'),
-          onclick: () => { const err = add(orderId, { type: 'story_update', summary: LABEL.story_update }); if (err) alert(err); onChange(); } })),
+          onclick: async () => { const err = add(orderId, { type: 'story_update', summary: LABEL.story_update }); if (err) await window.DcBooks.notice('This change couldn\'t be added', err); onChange(); } })),
       el('div', { class: 'submitbox' },
         el('p', { class: 'small', text: 'All of your changes are submitted together as one revision request. Your book can be revised once, so add everything you\'d like first.' }),
         el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', text: 'Submit My Changes', disabled: !items.length, onclick: () => confirmSubmit() }))));
@@ -412,7 +412,10 @@
           let B; try { B = await book(orderId); } catch (e) { return body.replaceChildren(el('p', { class: 'err', text: plainErr(e.r, 'Please try again.') })); }
           const story = B.stories.get(x.memory_id);
           if (!story) return body.replaceChildren(el('p', { class: 'err', text: 'This story is no longer in your book.' }));
-          textEditor({ host: body, story, saved: x, onSave: (value) => { const err = add(orderId, { ...x, value }, x.at); if (err) return alert(err); dlg.close(); onChange(); } });
+          // a problem is shown in this dialog, above the editor (the text being corrected stays as typed)
+          const saveErr = el('p', { class: 'err', role: 'alert', 'data-testid': 'chg-save-error' }), editorHost = el('div');
+          body.replaceChildren(saveErr, editorHost);
+          textEditor({ host: editorHost, story, saved: x, onSave: (value) => { const err = add(orderId, { ...x, value }, x.at); if (err) { saveErr.textContent = err; return; } dlg.close(); onChange(); } });
         } else {
           title.textContent = LABEL[x.type];
           noteEditor({ host: body, saved: x.note, about: x.story ? `"${x.story}"` : x.page ? `page ${x.page}` : null,

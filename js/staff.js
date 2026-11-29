@@ -220,19 +220,22 @@
         el('span', { class: 'small muted', text: `For: "${((req(i.addresses) || {}).note || '').slice(0, 80)}" · ${i.created_by || ''}` }),
         i.value && i.value.supersedes ? el('span', { class: 'small', text: `Replaces ${plural(i.value.supersedes.length, 'earlier correction')}` }) : null),
         ['editing', 'ready', 'failed'].includes(d.status) ? el('div', { class: 'rowact' }, el('button', { type: 'button', class: 'textlink danger', text: 'Take back',
-          'aria-label': `Take back: ${describe(i)}`, onclick: async () => { const r = await X.rpc('dc_keepsake_staff_remove', { p_item_id: i.id }); if (!r.ok) alert(X.plainErr(r, 'Please try again.')); bookView(orderId, true); } })) : null)))
+          'aria-label': `Take back: ${describe(i)}`, 'data-testid': 'st-takeback', onclick: async () => { const r = await X.rpc('dc_keepsake_staff_remove', { p_item_id: i.id });
+            if (!r.ok) await window.DcBooks.notice('The correction couldn\'t be taken back', X.plainErr(r, 'Please try again.')); bookView(orderId, true); } })) : null)))
         : el('p', { class: 'muted', text: 'No corrections yet. Open the customer\'s proof and select Correct This Page.' }));
     const acts = el('div', { class: 'actions' });
     if (['editing', 'ready', 'failed'].includes(d.status)) {
       add(acts, el('a', { class: 'btn small secondary', href: `#/staff/${orderId}/read`, text: 'Correct more pages' }),
         el('button', { type: 'button', class: 'btn small secondary', text: 'Book details and cover', onclick: () => bookDialog() }));
-      if (st.length && !stale && d.status !== 'ready') add(acts, el('button', { type: 'button', class: 'btn small', text: 'Make the draft proof', onclick: async (e) => {
-        e.target.disabled = true; const r = await X.rpc('dc_keepsake_staff_build', { p_draft_id: d.id });
-        if (!r.ok) { e.target.disabled = false; alert(X.plainErr(r, 'Please try again.')); return; } bookView(orderId, true); } }));
-      add(acts, el('button', { type: 'button', class: 'btn small secondary', text: 'Discard the draft', onclick: async () => {
-        if (!confirm('Discard this draft? Its corrections are removed; the customer\'s proof stays as it is.')) return;
-        const r = await X.rpc('dc_keepsake_staff_discard', { p_draft_id: d.id, p_note: 'Discarded in the staff workspace' });
-        if (!r.ok) alert(X.plainErr(r, 'Please try again.')); bookView(orderId, true); } }));
+      if (st.length && !stale && d.status !== 'ready') add(acts, el('button', { type: 'button', class: 'btn small', text: 'Make the draft proof', 'data-testid': 'st-build', onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; const r = await X.rpc('dc_keepsake_staff_build', { p_draft_id: d.id });
+        if (!r.ok) { b.disabled = false; await window.DcBooks.notice('The draft proof couldn\'t be started', X.plainErr(r, 'Please try again.')); return; } bookView(orderId, true); } }));
+      // an in-page confirmation (it stays open until Keep it or Discard; the discard runs inside it, an error stays there)
+      add(acts, el('button', { type: 'button', class: 'btn small secondary', text: 'Discard the draft', 'data-testid': 'st-discard', onclick: async () => {
+        const res = await window.DcBooks.modal({ title: 'Discard this draft?', text: 'Its corrections are removed; the customer\'s proof stays as it is.',
+          ok: 'Discard the draft', cancel: 'Keep it', danger: true,
+          run: async () => { const r = await X.rpc('dc_keepsake_staff_discard', { p_draft_id: d.id, p_note: 'Discarded in the staff workspace' }); return r.ok ? true : { error: X.plainErr(r, 'Please try again.') }; } });
+        if (res) bookView(orderId, true); } }));
     }
     if (d.status === 'queued' || d.status === 'building') add(card, el('p', { class: 'muted' }, el('span', { class: 'spinner small', role: 'status', 'aria-label': 'Making the draft proof' }), ' Making the draft proof (a few minutes). This page updates by itself.'));
     add(card, acts);
@@ -560,14 +563,15 @@
       const urls = await signMedia(free.map((p) => p.thumb_path));
       let chosen = null;
       const tiles = free.map((p) => el('button', { type: 'button', class: 'photo-tile', 'aria-label': 'Choose this photo', onclick: (e) => {
-        chosen = p.id; for (const b of body.querySelectorAll('.photo-tile')) b.classList.toggle('current', b === e.currentTarget); } },
+        chosen = p.id; pick.textContent = ''; for (const b of body.querySelectorAll('.photo-tile')) b.classList.toggle('current', b === e.currentTarget); } },
         el('span', { class: 'ph' }, Object.assign(el('img', { alt: '' }), { src: urls[p.thumb_path] || '', referrerPolicy: 'no-referrer' }))));
       const own = replacing && (replacing.rot || replacing.focus || replacing.caption);
-      const kids = [el('div', { class: 'photo-grid' }, tiles)];
+      const pick = el('p', { class: 'err small', role: 'alert', 'data-testid': 'st-photo-error' });
+      const kids = [el('div', { class: 'photo-grid' }, tiles), pick];
       if (own) kids.push(el('p', { class: 'small', text: `The current photo has ${[replacing.rot && `a ${replacing.rot}° turn`, replacing.focus && 'a crop position', replacing.caption && 'a caption'].filter(Boolean).join(', ')}.` }),
         radios('st-carry', [['no', 'Start fresh with the new photo'], ['yes', 'Give the new photo the same turn, crop position and caption']], 'no'));
       form(replacing ? 'Use a different photo' : 'Add a photo', kids, () => {
-        if (!chosen) { alert('Choose a photo.'); return null; }
+        if (!chosen) { pick.textContent = 'Choose a photo.'; return null; }
         return replacing ? { type: 'photo_replace', page: pageN, media_id: replacing.id, value: { with: chosen, carry: radioVal('st-carry') === 'yes' } }
           : { type: 'photo_add', page: pageN, memory_id: it.id, value: { with: chosen } };
       }, replacing ? { photo: replacing.id, settings: { rot: replacing.rot, focus: replacing.focus, caption: replacing.caption } } : {});

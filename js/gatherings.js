@@ -37,9 +37,14 @@
   }
   const notAdmin = () => problem('This area is for DayCasion administration', 'Only the DayCasion administrator account can create and manage Gatherings.');
 
+  let tracking = false;
   function route(ctx, { id }) {
     X = ctx; seq++;
-    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+    // leaving the page closes any dialog (the only time one closes without its buttons)
+    document.querySelectorAll('dialog[open]').forEach((d) => { d.dataset.force = '1'; d.close(); d.remove(); });
+    // the control that starts an action (keyboard focus returns to it after the page is redrawn)
+    if (!tracking) { tracking = true; document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('button[data-testid], summary[data-testid]');
+      if (c && !c.closest('dialog')) lastControl = { testid: c.dataset.testid, id: c.dataset.id || null, sec: c.closest('[data-sec]')?.dataset.sec || null }; }, true); }
     return id ? detailView(id) : listView();
   }
 
@@ -119,8 +124,103 @@
     X.show(X.page(el('p', { class: 'backline' }, el('a', { class: 'backlink', href: '#/staff', text: 'Book Revision Requests' })), host));
   }
 
+  // ------------------------------------------------------------ in-page dialogs
+  // The browser's own confirm / prompt / alert boxes can close when the administrator clicks elsewhere (some browsers
+  // and embedded views dismiss them), and what was typed is lost. These dialogs stay open until their Cancel or action
+  // button is chosen: Esc and clicks outside do nothing. The action runs inside the dialog; if the server refuses, its
+  // message is shown there and everything typed stays.
+  function keepOpen(dlg, isDone) {
+    dlg.setAttribute('closedby', 'none');
+    dlg.addEventListener('cancel', (e) => e.preventDefault());
+    // a browser that closes it anyway (a repeated Esc): open it again, as it was
+    dlg.addEventListener('close', () => { if (!isDone() && !dlg.dataset.force && dlg.isConnected) dlg.showModal(); });
+  }
+  function modal({ title, text = [], fields = [], ok = 'OK', danger = false, cancel = 'Cancel', run }) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const dlg = el('dialog', { class: 'dlg staff gmodal', 'aria-labelledby': 'gm-h', 'data-testid': 'g-modal' });
+      const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'gm-error' });
+      const inputs = fields.map((f) => [f, el('input', { type: f.type || 'text', id: `gm-${f.key}`, value: f.value ?? '', maxlength: f.maxlength, max: f.max,
+        placeholder: f.placeholder, autocomplete: 'off', 'data-testid': `gm-${f.key}` })]);
+      const okBtn = el('button', { type: 'submit', class: `btn${danger ? ' danger' : ''}`, text: ok, 'data-testid': 'gm-ok' });
+      const cancelBtn = cancel ? el('button', { type: 'button', class: 'btn secondary', text: cancel, 'data-testid': 'gm-cancel', onclick: () => done(null) }) : null;
+      const done = (v) => { finished = true; dlg.close(); dlg.remove(); resolve(v); };
+      const busy = (on) => { okBtn.disabled = on; if (cancelBtn) cancelBtn.disabled = on; okBtn.textContent = on ? 'Working…' : ok; };
+      const form = el('form', { class: 'inner gform', novalidate: true, onsubmit: async (e) => { // (the checks below, with their messages here)
+        e.preventDefault(); err.textContent = '';
+        const values = {};
+        for (const [f, i] of inputs) {
+          const v = i.value.trim();
+          const problem = !v && f.required ? (f.missing || `Enter the ${f.label.toLowerCase()}.`) : f.check ? f.check(v) : null;
+          if (problem) { err.textContent = problem; i.focus(); return; }
+          values[f.key] = v;
+        }
+        if (!run) return done(values);
+        busy(true);
+        let res; try { res = await run(values); } catch (e2) { res = { error: 'That didn\'t work. Please try again.' }; }
+        busy(false);
+        if (res && res.error) { err.textContent = res.error; return; }
+        done(res || values);
+      } }, ...[].concat(text).filter(Boolean).map((t) => el('p', { text: t })), ...inputs.map(([f, i]) => field(f.label, i, f.help)), err,
+        el('div', { class: 'actions' }, cancelBtn, okBtn));
+      dlg.append(el('div', { class: 'dhead' }, el('h2', { id: 'gm-h', text: title })), form);
+      keepOpen(dlg, () => finished);
+      document.body.append(dlg); dlg.showModal();
+      (inputs[0]?.[1] || okBtn).focus();
+    });
+  }
+  const notice = (title, text) => modal({ title, text, cancel: null });
+  const today = () => { const t = new Date(); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }; // local date
+  // a server action: { data } or { error } (or { denied } after showing the not-an-administrator page)
+  async function call(fn, args) {
+    const r = await X.rpc(fn, args);
+    if (denied(r)) { document.querySelectorAll('dialog[open]').forEach((d) => { d.dataset.force = '1'; d.close(); d.remove(); }); notAdmin(); return { denied: true }; }
+    return r.ok ? { data: r.data } : { error: X.plainErr(r, 'That didn\'t work. Please try again.') };
+  }
+
+  // ------------------------------------------------------------ staying in place after an action
+  // An action redraws the Gathering with the server's new state. The page then returns to where the administrator was:
+  // the same section at the same height on the screen, the same panels open, keyboard focus on the same control, and
+  // anything typed but not yet saved in OTHER forms kept (the form just saved shows what was saved).
+  const drawn = new WeakMap(); // each field's value as drawn: only fields the administrator changed are carried over
+  let lastControl = null; // the control that started the action (focus returns to it)
+  const keyOf = (i) => i.dataset.k || i.dataset.testid;
+  const valueOf = (i) => (i.type === 'checkbox' ? i.checked : i.value);
+  function remember(root) { root.querySelectorAll('input:not([type=file]), select, textarea').forEach((i) => { if (keyOf(i)) drawn.set(i, valueOf(i)); }); }
+  function capture({ drop = [] } = {}) {
+    const secs = [...document.querySelectorAll('[data-sec]')];
+    const line = 96; // just below the top of the screen
+    const at = secs.filter((s) => { const r = s.getBoundingClientRect(); return r.top <= line && r.bottom > line; }).pop()
+      || secs.find((s) => s.getBoundingClientRect().top > line) || null;
+    const dropped = (i) => drop.some((d) => i.closest(`[data-sec="${d}"]`));
+    const drafts = {};
+    document.querySelectorAll('[data-sec] input:not([type=file]), [data-sec] select, [data-sec] textarea').forEach((i) => {
+      if (keyOf(i) && drawn.has(i) && drawn.get(i) !== valueOf(i) && !dropped(i)) drafts[keyOf(i)] = valueOf(i); });
+    const lines = document.querySelector('[data-k="newinv-lines"]');
+    return { sec: at?.dataset.sec ?? null, offset: at ? at.getBoundingClientRect().top : 0, y: window.scrollY, drafts,
+      lines: lines && !drop.includes('newinv') && lines.dataset.drawn !== JSON.stringify(lines.read()) ? lines.read() : null,
+      open: [...document.querySelectorAll('details[data-k]')].filter((d) => d.open && !drop.includes(d.dataset.k)).map((d) => d.dataset.k),
+      focus: lastControl };
+  }
+  function restore(k) {
+    remember(document);
+    for (const [key, v] of Object.entries(k.drafts)) {
+      const i = document.querySelector(`[data-k="${key}"], [data-testid="${key}"]`);
+      if (i && i.matches('input, select, textarea')) { if (i.type === 'checkbox') i.checked = v; else i.value = v; }
+    }
+    for (const key of k.open) { const d = document.querySelector(`details[data-k="${key}"]`); if (d) d.open = true; }
+    const s = k.sec && document.querySelector(`[data-sec="${k.sec}"]`);
+    window.scrollTo(0, s ? window.scrollY + s.getBoundingClientRect().top - k.offset : k.y);
+    if (k.focus) {
+      const f = document.querySelector(`[data-testid="${k.focus.testid}"]${k.focus.id ? `[data-id="${k.focus.id}"]` : ''}`)
+        || document.querySelector(`[data-sec="${k.focus.sec || k.sec}"] h3, [data-sec="${k.focus.sec || k.sec}"] h2`);
+      if (f) { if (!f.matches('button, a, input, select, textarea, summary')) f.setAttribute('tabindex', '-1'); f.focus({ preventScroll: true }); }
+    }
+  }
+
   // ------------------------------------------------------------ one Gathering
   function showCode(code, g) {
+    let finished = false;
     const dlg = el('dialog', { class: 'dlg staff', 'aria-labelledby': 'gc-h' });
     const copied = el('span', { class: 'small ok', role: 'status' });
     dlg.append(el('div', { class: 'dhead' }, el('h2', { id: 'gc-h', text: 'Event code' })), el('div', { class: 'inner' },
@@ -129,42 +229,45 @@
       el('p', { class: 'small muted', text: 'This is the only time the code is shown: DayCasion keeps only a fingerprint of it. If it\'s lost, issue a new code (the old one stops working).' }),
       el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn secondary', text: 'Copy code', onclick: async () => {
         try { await navigator.clipboard.writeText(code); copied.textContent = 'Copied'; } catch (e) { copied.textContent = 'Select the code to copy it.'; } } }), copied,
-        el('button', { type: 'button', class: 'btn', text: 'Done', 'data-testid': 'g-code-done', onclick: () => dlg.close() }))));
-    dlg.addEventListener('close', () => dlg.remove());
+        el('button', { type: 'button', class: 'btn', text: 'Done', 'data-testid': 'g-code-done', onclick: () => { finished = true; dlg.close(); dlg.remove(); } }))));
+    keepOpen(dlg, () => finished); // the code is shown once: only Done closes it
     document.body.append(dlg); dlg.showModal();
   }
-  async function act(fn, args, then) {
-    const r = await X.rpc(fn, args);
-    if (denied(r)) return notAdmin();
-    if (!r.ok) { alert(X.plainErr(r, 'That didn\'t work. Please try again.')); return; }
-    then && then(r.data);
-  }
-  async function detailView(id, quiet) {
-    if (!quiet) loading();
+  async function detailView(id, keep) {
+    if (!keep) loading();
     const my = seq;
-    const r = await X.rpc('dc_gathering_admin_detail', { p_id: id });
+    const [r, o] = await Promise.all([X.rpc('dc_gathering_admin_detail', { p_id: id }), X.rpc('dc_gathering_admin_orders_detail', { p_id: id })]);
     if (my !== seq) return;
     if (denied(r)) return notAdmin();
     if (!r.ok) return problem('We couldn\'t open this Gathering', X.plainErr(r, 'Please try again.'));
     const g = r.data;
     document.title = `${g.name} · Gatherings · DayCasion administration`;
-    const reload = () => detailView(id, true);
-    const confirmDo = (q, fn, args, then) => { if (confirm(q)) act(fn, args, then || reload); };
+    const refresh = (opts) => detailView(id, capture(opts));
+    // an action without a question first: its error in a dialog, then the page in place
+    const run = async (fn, args, opts) => { const x = await call(fn, args); if (x.denied) return null; if (x.error) { await notice('That didn\'t work', x.error); return null; } await refresh(opts); return x.data; };
+    // a question first: the action runs inside the dialog (an error keeps it open), then the page in place
+    const ask = async (q, fn, args, after) => {
+      const res = await modal({ ...q, run: async () => { const x = await call(fn, args); return x.denied ? { denied: true } : x; } });
+      if (res && res.data !== undefined) { await refresh(); if (after) after(res.data); }
+    };
     const buttons = [];
     if (g.status === 'draft') buttons.push(el('button', { type: 'button', class: 'btn', text: 'Authorize and issue the code', 'data-testid': 'g-authorize',
-      onclick: () => confirmDo(`Authorize ${g.name}? Its event code is shown once, next.`, 'dc_gathering_admin_authorize', { p_id: id }, (d) => { showCode(d.code, g); reload(); }) }));
+      onclick: () => ask({ title: 'Authorize this Gathering?', text: `Authorize ${g.name}? Its event code is shown once, next.`, ok: 'Authorize' }, 'dc_gathering_admin_authorize', { p_id: id }, (d) => showCode(d.code, g)) }));
     if (g.status === 'authorized' || g.status === 'closed') {
       buttons.push(el('button', { type: 'button', class: 'btn secondary', text: g.code_active ? 'Issue a new code' : 'Issue a code', 'data-testid': 'g-newcode',
-        onclick: () => confirmDo(g.code_active ? 'Issue a new code? The current code stops working immediately (attendees who already joined keep their access).' : 'Issue a code?',
-          'dc_gathering_admin_new_code', { p_id: id }, (d) => { showCode(d.code, g); reload(); }) }));
+        onclick: () => ask({ title: g.code_active ? 'Issue a new code?' : 'Issue a code?', ok: 'Issue the code',
+          text: g.code_active ? 'The current code stops working immediately (attendees who already joined keep their access).' : 'The code is shown once, next.' },
+          'dc_gathering_admin_new_code', { p_id: id }, (d) => showCode(d.code, g)) }));
       if (g.code_active) buttons.push(el('button', { type: 'button', class: 'btn secondary', text: 'Turn off the code', 'data-testid': 'g-revoke',
-        onclick: () => confirmDo('Turn off the code? Nobody new can join with it (attendees keep their access).', 'dc_gathering_admin_revoke_code', { p_id: id }) }));
+        onclick: () => ask({ title: 'Turn off the code?', text: 'Nobody new can join with it (attendees keep their access).', ok: 'Turn off the code' }, 'dc_gathering_admin_revoke_code', { p_id: id }) }));
       buttons.push(g.status === 'authorized'
-        ? el('button', { type: 'button', class: 'btn secondary', text: 'Close joining', 'data-testid': 'g-close', onclick: () => confirmDo('Close joining? Attendees keep their access.', 'dc_gathering_admin_set_status', { p_id: id, p_status: 'closed' }) })
-        : el('button', { type: 'button', class: 'btn secondary', text: 'Reopen joining', 'data-testid': 'g-reopen', onclick: () => act('dc_gathering_admin_set_status', { p_id: id, p_status: 'authorized' }, reload) }));
+        ? el('button', { type: 'button', class: 'btn secondary', text: 'Close joining', 'data-testid': 'g-close',
+          onclick: () => ask({ title: 'Close joining?', text: 'Attendees keep their access.', ok: 'Close joining' }, 'dc_gathering_admin_set_status', { p_id: id, p_status: 'closed' }) })
+        : el('button', { type: 'button', class: 'btn secondary', text: 'Reopen joining', 'data-testid': 'g-reopen', onclick: () => run('dc_gathering_admin_set_status', { p_id: id, p_status: 'authorized' }) }));
     }
     if (g.status !== 'cancelled') buttons.push(el('button', { type: 'button', class: 'btn danger', text: 'Cancel Gathering', 'data-testid': 'g-cancel',
-      onclick: () => confirmDo(`Cancel ${g.name}? This can't be undone: the code stops working and attendees without a subscription can no longer edit their scrapbooks.`, 'dc_gathering_admin_set_status', { p_id: id, p_status: 'cancelled' }) }));
+      onclick: () => ask({ title: `Cancel ${g.name}?`, danger: true, ok: 'Cancel the Gathering', cancel: 'Keep it',
+        text: 'This can\'t be undone: the code stops working and attendees without a subscription can no longer edit their scrapbooks.' }, 'dc_gathering_admin_set_status', { p_id: id, p_status: 'cancelled' }) }));
     const people = g.attendee_list || [];
     const table = people.length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'g-attendees' },
       el('thead', {}, el('tr', {}, ['Name', 'Email', 'Joined', 'Subscriber', 'Scrapbook', 'Photos', 'Reminders', 'Status'].map((t) => el('th', { text: t })))),
@@ -182,127 +285,146 @@
     const history = (g.history || []).map((e) => el('li', {}, el('span', { class: 'small muted', text: when(e.at) }), ' ',
       el('span', { text: `${ACTION[e.action] || e.action}${e.actor === 'admin' ? ' (DayCasion)' : e.actor === 'system' ? ' (automatic)' : ''}${e.action === 'status' && e.details?.status ? `: ${e.details.status}` : ''}${e.details?.day ? `: day ${e.details.day}` : ''}` })));
     X.show(X.page(back(),
-      el('section', { class: 'card' }, el('h1', { text: g.name }), g.host_name ? el('p', { class: 'muted', text: `Host: ${g.host_name}` }) : null, dl,
+      el('section', { class: 'card', 'data-sec': 'summary' }, el('h1', { text: g.name }), g.host_name ? el('p', { class: 'muted', text: `Host: ${g.host_name}` }) : null, dl,
         el('div', { class: 'actions' }, buttons)),
-      el('section', { class: 'card' }, el('h2', { text: 'Attendees' }),
+      el('section', { class: 'card', 'data-sec': 'attendees' }, el('h2', { text: 'Attendees' }),
         el('p', { class: 'small muted', text: 'Scrapbooks and photos are private to each attendee and aren\'t shown here.' }), table),
-      ordersSection(g, reload),
-      g.status !== 'cancelled' ? el('section', { class: 'card' }, el('h2', { text: 'Settings' }), form(g, () => reload())) : null,
-      el('section', { class: 'card' }, el('h2', { text: 'History' }), history.length ? el('ul', { class: 'ghistory' }, history) : el('p', { class: 'muted', text: 'Nothing yet.' }))));
+      ordersSection(g, o, { run, ask, refresh, keep }),
+      g.status !== 'cancelled' ? el('section', { class: 'card', 'data-sec': 'settings' }, el('h2', { text: 'Settings' }), form(g, () => refresh({ drop: ['settings'] }))) : null,
+      el('section', { class: 'card', 'data-sec': 'history' }, el('h2', { text: 'History' }), history.length ? el('ul', { class: 'ghistory' }, history) : el('p', { class: 'muted', text: 'Nothing yet.' }))));
+    if (keep) restore(keep); else remember(document);
   }
 
   // ------------------------------------------------------------ orders and billing (Section 2)
   // Corporate events: the employer, the front-cover logo, the employer's invoices (bank transfer; sponsored books open
   // when paid invoices cover exactly the allocation) and the sponsored books ordered. Every event: attendees' orders and
   // revenue. Live billing stays off until DayCasion enables it; test events always print in the RPI sandbox.
-  function ordersSection(g, reload) {
-    const host = el('section', { class: 'card', 'data-testid': 'g-orders' }, el('h2', { text: 'Orders and billing' }), el('div', { class: 'spinner', role: 'status' }));
-    (async () => {
-      const r = await X.rpc('dc_gathering_admin_orders_detail', { p_id: g.id });
-      if (denied(r)) return notAdmin();
-      if (!r.ok) { fill(host, el('h2', { text: 'Orders and billing' }), el('p', { class: 'err', text: X.plainErr(r, 'Please try again.') })); return; }
-      const d = r.data, corp = d.event_type === 'corporate', sp = d.sponsorship, rev = d.revenue, pr = d.pricing || {};
-      const act2 = async (fn, args) => { const x = await X.rpc(fn, args); if (denied(x)) return notAdmin(); if (!x.ok) { alert(X.plainErr(x, 'That didn\'t work.')); return; }
-        if (x.data?.note) alert(x.data.note); reload(); };
-      const parts = [el('h2', { text: 'Orders and billing' })];
-      parts.push(el('dl', { class: 'gfacts', 'data-testid': 'g-billing-facts' }, [
-        ['Billing mode', d.billing_mode === 'live' ? 'Live' : 'Test (sponsored books print in the RPI sandbox only)'],
-        ...(corp ? [['Sponsorship', sp.status === 'active' ? `Active (confirmed ${when(sp.confirmed_at)})` : sp.status === 'void' ? 'Void' : 'Not confirmed: sponsored books can\'t be ordered yet'],
-          ['Sponsored hardcovers', `${sp.redeemed} ordered of ${sp.allocation} · ${sp.remaining} left${sp.expired ? ' · the 30-day window has ended (unused books expire)' : ''}`],
-          ['Employer', d.employer_name || '—'], ['Front-cover logo', d.logo ? `${d.logo.width} × ${d.logo.height} px (set ${when(d.logo.updated_at)})` : 'None']] : []),
-        ['Book price', `${usd(pr.book_cents)} + ${usd(pr.shipping_cents)} shipping per copy · 8 × 10 in · up to ${pr.max_pages} pages`]]
-        .flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
-      if (corp) {
-        // employer and billing mode
-        const ename = el('input', { type: 'text', maxlength: 120, value: d.employer_name || '', 'data-testid': 'g-employer' });
-        const mode = el('select', { 'data-testid': 'g-billing-mode' }, el('option', { value: 'test', text: 'Test (RPI sandbox only)', selected: d.billing_mode === 'test' }),
-          el('option', { value: 'live', text: d.live_billing_enabled ? 'Live (real printing)' : 'Live (not enabled)', selected: d.billing_mode === 'live', disabled: !d.live_billing_enabled || g.is_test }));
-        parts.push(el('form', { class: 'gform', onsubmit: (e) => { e.preventDefault(); act2('dc_gathering_admin_sponsor_save', { p_id: g.id, p: { employer_name: ename.value.trim(), billing_mode: mode.value } }); } },
-          el('div', { class: 'grow2' }, field('Employer name', ename), field('Billing mode', mode, 'Live billing is off until DayCasion approves real printing. Test events are always test.')),
-          el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'btn secondary', text: 'Save employer', 'data-testid': 'g-employer-save' }))));
-        // logo
-        const file = el('input', { type: 'file', accept: 'image/png,image/jpeg', 'data-testid': 'g-logo-file' });
-        const lmsg = el('p', { class: 'small', role: 'status' });
-        const upload = el('button', { type: 'button', class: 'btn secondary', text: 'Upload logo', 'data-testid': 'g-logo-upload', onclick: async () => {
-          const f = file.files[0]; lmsg.textContent = '';
-          if (!f) { lmsg.textContent = 'Choose a PNG or JPEG file.'; return; }
-          if (!['image/png', 'image/jpeg'].includes(f.type)) { lmsg.textContent = 'Use a PNG or JPEG logo.'; return; }
-          if (f.size > (pr.logo?.max_bytes || 10485760)) { lmsg.textContent = 'The logo file is too large (10 MB at most).'; return; }
-          let bmp; try { bmp = await createImageBitmap(f); } catch (e) { lmsg.textContent = 'This image couldn\'t be read.'; return; }
-          if (bmp.width < (pr.logo?.min_px_w || 600)) { lmsg.textContent = `The logo must be at least ${pr.logo?.min_px_w || 600} pixels wide to print sharply.`; return; }
-          upload.disabled = true; lmsg.textContent = 'Uploading…';
-          const buf = await f.arrayBuffer();
-          const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
-          const path = `_gatherings/${g.id}/logo-${Math.random().toString(36).slice(2, 10)}.${f.type === 'image/png' ? 'png' : 'jpg'}`;
-          const up = await X.authed(`/storage/v1/object/scrapcasion/${path}`, { method: 'POST', raw: true, body: new Blob([buf], { type: f.type }), headers: { 'Content-Type': f.type, 'x-upsert': 'false' } });
-          upload.disabled = false;
-          if (!up.ok) { lmsg.textContent = 'The upload didn\'t work. Please try again.'; return; }
-          act2('dc_gathering_admin_logo_set', { p_id: g.id, p_path: path, p_sha256: sha, p_width: bmp.width, p_height: bmp.height });
-        } });
-        parts.push(el('div', { class: 'glogo' }, el('h3', { text: 'Front-cover logo' }),
-          el('p', { class: 'small muted', text: `Printed on the FRONT cover only, centred at the top, inside a ${((pr.logo?.box_w_pt || 144) / 72).toFixed(2)} × ${((pr.logo?.box_h_pt || 44) / 72).toFixed(2)} in area. Attendees see this area in the editor; a book with text under it can't be approved. It becomes part of each attendee's proof; books already approved keep the logo they were approved with. PNG with a transparent background works best.` }),
-          file, el('div', { class: 'actions' }, upload, d.logo ? el('button', { type: 'button', class: 'btn danger', text: 'Remove logo', onclick: () => { if (confirm('Remove the logo? New proofs won\'t carry it.')) act2('dc_gathering_admin_logo_set', { p_id: g.id, p_path: null, p_sha256: null, p_width: null, p_height: null }); } }) : null), lmsg));
-      }
-      // invoices
-      const invs = d.invoices || [];
-      parts.push(el('h3', { text: 'Employer invoices' }), invs.length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'g-invoices' },
-        el('thead', {}, el('tr', {}, ['Invoice', 'Status', 'Lines', 'Total', 'Payment', ''].map((t) => el('th', { text: t })))),
-        el('tbody', {}, invs.map((i) => el('tr', { 'data-testid': 'g-invoice' }, el('td', { text: `${i.invoice_number}${i.billing_mode === 'test' ? ' (test)' : ''}` }),
-          el('td', { text: i.status }), el('td', {}, i.lines.map((l) => el('div', { class: 'small', text: `${KIND[l.kind] || l.kind}: ${l.quantity} × ${usd(l.unit_cents)} = ${usd(l.amount_cents)}` }))),
-          el('td', { text: usd(i.total_cents) }), el('td', { class: 'small', text: i.paid_at ? `Paid ${day(String(i.paid_at).slice(0, 10))} · ${i.payment_reference}` : i.issued_at ? `Issued ${day(String(i.issued_at).slice(0, 10))}` : '' }),
-          el('td', {}, i.status === 'draft' ? el('button', { type: 'button', class: 'btn secondary', text: 'Issue', 'data-testid': 'g-inv-issue', onclick: () => act2('dc_gathering_admin_invoice_status', { p_invoice_id: i.id, p_status: 'issued' }) }) : null,
-            i.status === 'issued' ? el('button', { type: 'button', class: 'btn', text: 'Record bank transfer', 'data-testid': 'g-inv-paid', onclick: () => {
-              const ref = prompt('Bank transfer reference (as shown on the bank statement):'); if (!ref) return;
-              const on = prompt('Date received (YYYY-MM-DD):', new Date().toISOString().slice(0, 10)); if (!on || !/^\d{4}-\d{2}-\d{2}$/.test(on)) return;
-              if (confirm(`Record ${usd(i.total_cents)} received for ${i.invoice_number}? When paid invoices cover all ${sp?.allocation ?? ''} sponsored books, attendees can order them.`))
-                act2('dc_gathering_admin_invoice_status', { p_invoice_id: i.id, p_status: 'paid', p: { payment_reference: ref.trim(), paid_on: on } }); } }) : null,
-            i.status !== 'void' ? el('button', { type: 'button', class: 'btn danger', text: 'Void', onclick: () => { if (confirm(`Void ${i.invoice_number}?`)) act2('dc_gathering_admin_invoice_status', { p_invoice_id: i.id, p_status: 'void' }); } }) : null)))))) :
-        el('p', { class: 'muted', text: 'No invoices yet.' }));
-      // a new invoice (separate lines; no tax is calculated or collected here)
-      const lines = el('div', { class: 'glines' });
-      const addLine = (kind = 'hosting_fee', qty = 1, unit = '') => {
-        const k = el('select', {}, Object.entries(KIND).map(([v, t]) => el('option', { value: v, text: t, selected: v === kind })));
-        const desc = el('input', { type: 'text', maxlength: 200, value: KIND[kind], 'aria-label': 'Description' });
-        const q = el('input', { type: 'number', min: 1, value: qty, 'aria-label': 'Quantity' }), u = el('input', { type: 'text', inputmode: 'decimal', value: unit, placeholder: '0.00', 'aria-label': 'Unit price ($)' });
-        k.addEventListener('change', () => { desc.value = KIND[k.value]; });
-        const row = el('div', { class: 'gline', 'data-testid': 'g-line' }, k, desc, q, u, el('button', { type: 'button', class: 'btn danger', text: '×', 'aria-label': 'Remove line', onclick: () => row.remove() }));
-        row.value = () => ({ kind: k.value, description: desc.value.trim(), quantity: Number(q.value), unit_cents: cents(u.value) });
-        lines.append(row);
-      };
-      if (corp) { addLine('hosting_fee', 1, ''); addLine('sponsored_books', sp.allocation, pr.book_cents ? (pr.book_cents / 100).toFixed(2) : ''); addLine('sponsored_shipping', sp.allocation, pr.shipping_cents ? (pr.shipping_cents / 100).toFixed(2) : ''); }
-      else addLine('hosting_fee', 1, '');
-      const num = el('input', { type: 'text', maxlength: 40, placeholder: 'ACME-2026-001', 'data-testid': 'g-inv-number' });
-      const billTo = el('input', { type: 'text', maxlength: 200, value: d.employer_name || '', 'data-testid': 'g-inv-billto' });
-      const bstate = el('input', { type: 'text', maxlength: 2, placeholder: 'TN', 'data-testid': 'g-inv-state' });
-      const notes = el('textarea', { rows: 2, maxlength: 2000 });
-      const ierr = el('p', { class: 'err', role: 'alert' });
-      parts.push(el('details', { class: 'gnewinv' }, el('summary', { text: 'New invoice' }), el('form', { class: 'gform', onsubmit: async (e) => {
-        e.preventDefault(); ierr.textContent = '';
-        const ls = [...lines.children].map((x) => x.value());
-        if (!ls.length || ls.some((l) => !l.description || !(l.quantity >= 1) || !(l.unit_cents >= 0) || Number.isNaN(l.unit_cents))) { ierr.textContent = 'Check every line: a description, a quantity and a unit price.'; return; }
-        act2('dc_gathering_admin_invoice_save', { p_gathering: g.id, p_invoice_id: null, p: { invoice_number: num.value, bill_to_name: billTo.value, billing_state: bstate.value, notes: notes.value, lines: ls } });
-      } }, el('div', { class: 'grow2' }, field('Invoice number', num), field('Bill to', billTo)), field('Billing state (for tax records)', bstate, 'Sales tax is not calculated or collected here.'),
-        el('p', { class: 'flabel', text: 'Lines (kind, description, quantity, unit price $)' }), lines,
-        el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn secondary', text: 'Add line', onclick: () => addLine('other', 1, '') }),
-          el('button', { type: 'submit', class: 'btn', text: 'Save draft invoice', 'data-testid': 'g-inv-save' })), field('Notes (optional)', notes), ierr)));
-      // orders and revenue
-      const os = d.orders || [];
-      parts.push(el('h3', { text: 'Books ordered' }), os.length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'g-order-list' },
-        el('thead', {}, el('tr', {}, ['Attendee', 'Book', 'Copies', 'Status', 'Paid', 'Ships to', 'Tracking'].map((t) => el('th', { text: t })))),
-        el('tbody', {}, os.map((o) => el('tr', {}, el('td', { text: o.attendee || '(account deleted)' }), el('td', { text: o.kind === 'sponsored' ? 'Sponsored' : o.kind === 'copies' ? 'Extra copies' : 'Paid' }),
-          el('td', { text: String(o.copies) }), el('td', { text: ORDER[o.status] || o.status }), el('td', { text: o.paid_cents ? usd(o.paid_cents) : o.kind === 'sponsored' ? 'Employer' : '' }),
-          el('td', { text: o.delivery_state || '' }), el('td', { text: o.tracking?.number || '' }))))))
-        : el('p', { class: 'muted', text: 'No books ordered yet.' }));
-      parts.push(el('h3', { text: 'Revenue' }), el('dl', { class: 'gfacts', 'data-testid': 'g-revenue' }, [
-        ['Employer invoices', `${usd(rev.paid_invoice_cents)} paid of ${usd(rev.invoiced_cents)} invoiced`], ['Hosting fees (paid)', usd(rev.hosting_fee_cents)],
-        ['Sponsored books (paid)', usd(rev.sponsored_books_cents)], ['Sponsored shipping (paid)', usd(rev.sponsored_shipping_cents)],
-        ['Attendee book sales', usd(rev.attendee_books_cents)], ['Attendee shipping', usd(rev.attendee_shipping_cents)],
-        ['Billing states', (rev.billing_states || []).join(', ') || '—'], ['Delivery states', Object.entries(rev.delivery_states || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '—']]
-        .flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
-        el('p', { class: 'small muted', text: 'Stripe Tax is off and no sales tax is calculated. Hosting fees are recorded separately; their tax treatment hasn\'t been decided.' }));
-      fill(host, ...parts);
-    })();
-    return host;
+  function ordersSection(g, r, { run, ask, refresh, keep }) {
+    if (denied(r)) return el('section', { class: 'card', 'data-sec': 'orders' }, el('h2', { text: 'Orders and billing' }), el('p', { class: 'err', text: 'Only the DayCasion administrator can see this.' }));
+    if (!r.ok) return el('section', { class: 'card', 'data-sec': 'orders', 'data-testid': 'g-orders' }, el('h2', { text: 'Orders and billing' }), el('p', { class: 'err', text: X.plainErr(r, 'Please try again.') }));
+    const d = r.data, corp = d.event_type === 'corporate', sp = d.sponsorship, rev = d.revenue, pr = d.pricing || {};
+    const parts = [el('h2', { text: 'Orders and billing' })];
+    parts.push(el('dl', { class: 'gfacts', 'data-testid': 'g-billing-facts', 'data-sec': 'billing' }, [
+      ['Billing mode', d.billing_mode === 'live' ? 'Live' : 'Test (sponsored books print in the RPI sandbox only)'],
+      ...(corp ? [['Sponsorship', sp.status === 'active' ? `Active (confirmed ${when(sp.confirmed_at)})` : sp.status === 'void' ? 'Void' : 'Not confirmed: sponsored books can\'t be ordered yet'],
+        ['Sponsored hardcovers', `${sp.redeemed} ordered of ${sp.allocation} · ${sp.remaining} left${sp.expired ? ' · the 30-day window has ended (unused books expire)' : ''}`],
+        ['Employer', d.employer_name || '—'], ['Front-cover logo', d.logo ? `${d.logo.width} × ${d.logo.height} px (set ${when(d.logo.updated_at)})` : 'None']] : []),
+      ['Book price', `${usd(pr.book_cents)} + ${usd(pr.shipping_cents)} shipping per copy · 8 × 10 in · up to ${pr.max_pages} pages`]]
+      .flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
+    if (corp) {
+      // employer and billing mode
+      const ename = el('input', { type: 'text', maxlength: 120, value: d.employer_name || '', 'data-testid': 'g-employer' });
+      const mode = el('select', { 'data-testid': 'g-billing-mode' }, el('option', { value: 'test', text: 'Test (RPI sandbox only)', selected: d.billing_mode === 'test' }),
+        el('option', { value: 'live', text: d.live_billing_enabled ? 'Live (real printing)' : 'Live (not enabled)', selected: d.billing_mode === 'live', disabled: !d.live_billing_enabled || g.is_test }));
+      const save = el('button', { type: 'submit', class: 'btn secondary', text: 'Save employer', 'data-testid': 'g-employer-save' });
+      parts.push(el('form', { class: 'gform', 'data-sec': 'employer', onsubmit: async (e) => { e.preventDefault(); save.disabled = true;
+          await run('dc_gathering_admin_sponsor_save', { p_id: g.id, p: { employer_name: ename.value.trim(), billing_mode: mode.value } }, { drop: ['employer'] }); save.disabled = false; } },
+        el('div', { class: 'grow2' }, field('Employer name', ename), field('Billing mode', mode, 'Live billing is off until DayCasion approves real printing. Test events are always test.')),
+        el('div', { class: 'actions' }, save)));
+      // logo
+      const file = el('input', { type: 'file', accept: 'image/png,image/jpeg', 'data-testid': 'g-logo-file' });
+      const lmsg = el('p', { class: 'small', role: 'status', 'data-testid': 'g-logo-msg' });
+      const upload = el('button', { type: 'button', class: 'btn secondary', text: 'Upload logo', 'data-testid': 'g-logo-upload', onclick: async () => {
+        const f = file.files[0]; lmsg.textContent = '';
+        if (!f) { lmsg.textContent = 'Choose a PNG or JPEG file.'; return; }
+        if (!['image/png', 'image/jpeg'].includes(f.type)) { lmsg.textContent = 'Use a PNG or JPEG logo.'; return; }
+        if (f.size > (pr.logo?.max_bytes || 10485760)) { lmsg.textContent = 'The logo file is too large (10 MB at most).'; return; }
+        let bmp; try { bmp = await createImageBitmap(f); } catch (e) { lmsg.textContent = 'This image couldn\'t be read.'; return; }
+        if (bmp.width < (pr.logo?.min_px_w || 600)) { lmsg.textContent = `The logo must be at least ${pr.logo?.min_px_w || 600} pixels wide to print sharply.`; return; }
+        upload.disabled = true; lmsg.textContent = 'Uploading…';
+        const buf = await f.arrayBuffer();
+        const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        const path = `_gatherings/${g.id}/logo-${Math.random().toString(36).slice(2, 10)}.${f.type === 'image/png' ? 'png' : 'jpg'}`;
+        const up = await X.authed(`/storage/v1/object/scrapcasion/${path}`, { method: 'POST', raw: true, body: new Blob([buf], { type: f.type }), headers: { 'Content-Type': f.type, 'x-upsert': 'false' } });
+        if (!up.ok) { upload.disabled = false; lmsg.textContent = 'The upload didn\'t work. Please try again.'; return; }
+        const done = await run('dc_gathering_admin_logo_set', { p_id: g.id, p_path: path, p_sha256: sha, p_width: bmp.width, p_height: bmp.height });
+        if (!done) { upload.disabled = false; lmsg.textContent = ''; }
+      } });
+      parts.push(el('div', { class: 'glogo', 'data-sec': 'logo' }, el('h3', { text: 'Front-cover logo' }),
+        el('p', { class: 'small muted', text: `Printed on the FRONT cover only, centred at the top, inside a ${((pr.logo?.box_w_pt || 144) / 72).toFixed(2)} × ${((pr.logo?.box_h_pt || 44) / 72).toFixed(2)} in area. Attendees see this area in the editor; a book with text under it can't be approved. It becomes part of each attendee's proof; books already approved keep the logo they were approved with. PNG with a transparent background works best.` }),
+        file, el('div', { class: 'actions' }, upload, d.logo ? el('button', { type: 'button', class: 'btn danger', text: 'Remove logo', 'data-testid': 'g-logo-remove',
+          onclick: () => ask({ title: 'Remove the logo?', text: 'New proofs won\'t carry it. Books already approved keep the logo they were approved with.', ok: 'Remove the logo', danger: true },
+            'dc_gathering_admin_logo_set', { p_id: g.id, p_path: null, p_sha256: null, p_width: null, p_height: null }) }) : null), lmsg));
+    }
+    // invoices
+    const invs = d.invoices || [];
+    parts.push(el('div', { 'data-sec': 'invoices' }, el('h3', { text: 'Employer invoices' }), invs.length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'g-invoices' },
+      el('thead', {}, el('tr', {}, ['Invoice', 'Status', 'Lines', 'Total', 'Payment', ''].map((t) => el('th', { text: t })))),
+      el('tbody', {}, invs.map((i) => el('tr', { 'data-testid': 'g-invoice' }, el('td', { text: `${i.invoice_number}${i.billing_mode === 'test' ? ' (test)' : ''}` }),
+        el('td', { text: i.status }), el('td', {}, i.lines.map((l) => el('div', { class: 'small', text: `${KIND[l.kind] || l.kind}: ${l.quantity} × ${usd(l.unit_cents)} = ${usd(l.amount_cents)}` }))),
+        el('td', { text: usd(i.total_cents) }), el('td', { class: 'small', text: i.paid_at ? `Paid ${day(String(i.paid_at).slice(0, 10))} · ${i.payment_reference}` : i.issued_at ? `Issued ${day(String(i.issued_at).slice(0, 10))}` : '' }),
+        el('td', {}, i.status === 'draft' ? el('button', { type: 'button', class: 'btn secondary', text: 'Issue', 'data-testid': 'g-inv-issue', 'data-id': i.id,
+            onclick: (e) => { const b = e.currentTarget; b.disabled = true; run('dc_gathering_admin_invoice_status', { p_invoice_id: i.id, p_status: 'issued' }).then((x) => { if (!x) b.disabled = false; }); } }) : null,
+          i.status === 'issued' ? el('button', { type: 'button', class: 'btn', text: 'Record bank transfer', 'data-testid': 'g-inv-paid', 'data-id': i.id, onclick: () => payment(i) }) : null,
+          i.status !== 'void' ? el('button', { type: 'button', class: 'btn danger', text: 'Void', 'data-testid': 'g-inv-void', 'data-id': i.id,
+            onclick: () => ask({ title: `Void ${i.invoice_number}?`, text: 'A voided invoice can\'t be issued or paid again.', ok: 'Void the invoice', danger: true, cancel: 'Keep it' },
+              'dc_gathering_admin_invoice_status', { p_invoice_id: i.id, p_status: 'void' }) }) : null)))))) :
+      el('p', { class: 'muted', text: 'No invoices yet.' })));
+    // recording a payment: the reference and date are typed in the dialog and kept there if the server refuses
+    async function payment(i) {
+      let note = null;
+      const res = await modal({ title: `Record the bank transfer for ${i.invoice_number}`, ok: 'Record payment',
+        text: [`Amount: ${usd(i.total_cents)} from ${i.bill_to_name}.`, corp ? `When paid invoices cover all ${sp.allocation} sponsored hardcovers, attendees can order them.` : null],
+        fields: [{ key: 'ref', label: 'Bank transfer reference', help: 'As shown on the bank statement.', required: true, maxlength: 200, missing: 'Enter the bank transfer reference.' },
+          { key: 'on', label: 'Date received', type: 'date', value: today(), max: today(), required: true, missing: 'Enter the date the payment was received.',
+            check: (v) => (!/^\d{4}-\d{2}-\d{2}$/.test(v) ? 'Enter the date as YYYY-MM-DD.' : v > today() ? 'The date received can\'t be in the future.' : null) }],
+        run: async (v) => { const x = await call('dc_gathering_admin_invoice_status', { p_invoice_id: i.id, p_status: 'paid', p: { payment_reference: v.ref, paid_on: v.on } });
+          if (x.denied) return { denied: true }; if (x.error) return x; note = x.data?.note || null; return x; } });
+      if (res && res.data !== undefined) { await refresh(); if (note) await notice('Payment recorded', note); }
+    }
+    // a new invoice (separate lines; no tax is calculated or collected here)
+    const lines = el('div', { class: 'glines', 'data-k': 'newinv-lines' });
+    const addLine = (kind = 'hosting_fee', qty = 1, unit = '', description) => {
+      const k = el('select', { 'aria-label': 'Kind' }, Object.entries(KIND).map(([v, t]) => el('option', { value: v, text: t, selected: v === kind })));
+      const desc = el('input', { type: 'text', maxlength: 200, value: description ?? KIND[kind], 'aria-label': 'Description' });
+      const q = el('input', { type: 'number', min: 1, value: qty, 'aria-label': 'Quantity' }), u = el('input', { type: 'text', inputmode: 'decimal', value: unit, placeholder: '0.00', 'aria-label': 'Unit price ($)' });
+      k.addEventListener('change', () => { desc.value = KIND[k.value]; });
+      const row = el('div', { class: 'gline', 'data-testid': 'g-line' }, k, desc, q, u, el('button', { type: 'button', class: 'btn danger', text: '×', 'aria-label': 'Remove line', onclick: () => row.remove() }));
+      row.value = () => ({ kind: k.value, description: desc.value.trim(), quantity: Number(q.value), unit_cents: cents(u.value) });
+      row.raw = () => ({ kind: k.value, description: desc.value, qty: q.value, unit: u.value });
+      lines.append(row);
+    };
+    lines.read = () => [...lines.children].map((x) => x.raw());
+    if (keep?.lines) for (const l of keep.lines) addLine(l.kind, l.qty, l.unit, l.description);
+    else if (corp) { addLine('hosting_fee', 1, ''); addLine('sponsored_books', sp.allocation, pr.book_cents ? (pr.book_cents / 100).toFixed(2) : ''); addLine('sponsored_shipping', sp.allocation, pr.shipping_cents ? (pr.shipping_cents / 100).toFixed(2) : ''); }
+    else addLine('hosting_fee', 1, '');
+    lines.dataset.drawn = keep?.lines ? '' : JSON.stringify(lines.read());
+    const num = el('input', { type: 'text', maxlength: 40, placeholder: 'ACME-2026-001', 'data-testid': 'g-inv-number' });
+    const billTo = el('input', { type: 'text', maxlength: 200, value: d.employer_name || '', 'data-testid': 'g-inv-billto' });
+    const bstate = el('input', { type: 'text', maxlength: 2, placeholder: 'TN', 'data-testid': 'g-inv-state' });
+    const notes = el('textarea', { rows: 2, maxlength: 2000, 'data-testid': 'g-inv-notes' });
+    const ierr = el('p', { class: 'err', role: 'alert', 'data-testid': 'g-inv-error' });
+    const isave = el('button', { type: 'submit', class: 'btn', text: 'Save draft invoice', 'data-testid': 'g-inv-save' });
+    parts.push(el('details', { class: 'gnewinv', 'data-k': 'newinv', 'data-sec': 'newinv' }, el('summary', { text: 'New invoice', 'data-testid': 'g-inv-new' }), el('form', { class: 'gform', onsubmit: async (e) => {
+      e.preventDefault(); ierr.textContent = '';
+      const ls = [...lines.children].map((x) => x.value());
+      if (!ls.length || ls.some((l) => !l.description || !(l.quantity >= 1) || !(l.unit_cents >= 0) || Number.isNaN(l.unit_cents))) { ierr.textContent = 'Check every line: a description, a quantity and a unit price.'; return; }
+      isave.disabled = true;
+      const x = await call('dc_gathering_admin_invoice_save', { p_gathering: g.id, p_invoice_id: null, p: { invoice_number: num.value, bill_to_name: billTo.value, billing_state: bstate.value, notes: notes.value, lines: ls } });
+      isave.disabled = false;
+      if (x.denied) return;
+      if (x.error) { ierr.textContent = x.error; return; } // everything typed stays
+      refresh({ drop: ['newinv'] });
+    } }, el('div', { class: 'grow2' }, field('Invoice number', num), field('Bill to', billTo)), field('Billing state (for tax records)', bstate, 'Sales tax is not calculated or collected here.'),
+      el('p', { class: 'flabel', text: 'Lines (kind, description, quantity, unit price $)' }), lines,
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn secondary', text: 'Add line', onclick: () => addLine('other', 1, '') }), isave),
+      field('Notes (optional)', notes), ierr)));
+    // orders and revenue
+    const os = d.orders || [];
+    parts.push(el('div', { 'data-sec': 'books' }, el('h3', { text: 'Books ordered' }), os.length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'g-order-list' },
+      el('thead', {}, el('tr', {}, ['Attendee', 'Book', 'Copies', 'Status', 'Paid', 'Ships to', 'Tracking'].map((t) => el('th', { text: t })))),
+      el('tbody', {}, os.map((o) => el('tr', {}, el('td', { text: o.attendee || '(account deleted)' }), el('td', { text: o.kind === 'sponsored' ? 'Sponsored' : o.kind === 'copies' ? 'Extra copies' : 'Paid' }),
+        el('td', { text: String(o.copies) }), el('td', { text: ORDER[o.status] || o.status }), el('td', { text: o.paid_cents ? usd(o.paid_cents) : o.kind === 'sponsored' ? 'Employer' : '' }),
+        el('td', { text: o.delivery_state || '' }), el('td', { text: o.tracking?.number || '' }))))))
+      : el('p', { class: 'muted', text: 'No books ordered yet.' })));
+    parts.push(el('div', { 'data-sec': 'revenue' }, el('h3', { text: 'Revenue' }), el('dl', { class: 'gfacts', 'data-testid': 'g-revenue' }, [
+      ['Employer invoices', `${usd(rev.paid_invoice_cents)} paid of ${usd(rev.invoiced_cents)} invoiced`], ['Hosting fees (paid)', usd(rev.hosting_fee_cents)],
+      ['Sponsored books (paid)', usd(rev.sponsored_books_cents)], ['Sponsored shipping (paid)', usd(rev.sponsored_shipping_cents)],
+      ['Attendee book sales', usd(rev.attendee_books_cents)], ['Attendee shipping', usd(rev.attendee_shipping_cents)],
+      ['Billing states', (rev.billing_states || []).join(', ') || '—'], ['Delivery states', Object.entries(rev.delivery_states || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '—']]
+      .flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+      el('p', { class: 'small muted', text: 'Stripe Tax is off and no sales tax is calculated. Hosting fees are recorded separately; their tax treatment hasn\'t been decided.' })));
+    return el('section', { class: 'card', 'data-testid': 'g-orders', 'data-sec': 'orders' }, ...parts);
   }
 
   window.DcGatherings = { route };

@@ -1,12 +1,12 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=6b6bf8c57e';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=6b6bf8c57e';
-import { Doc } from './doc.js?v=6b6bf8c57e';
-import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=6b6bf8c57e';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=6b6bf8c57e';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=6b6bf8c57e';
-import { libraryPanel } from './library.js?v=6b6bf8c57e';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=1d21e83b3a';
+import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=1d21e83b3a';
+import { Doc } from './doc.js?v=1d21e83b3a';
+import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=1d21e83b3a';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=1d21e83b3a';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=1d21e83b3a';
+import { libraryPanel } from './library.js?v=1d21e83b3a';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

@@ -5,7 +5,7 @@
 //    from; another window's save (HTTP 409) stops autosave and asks to reload (nothing is overwritten).
 //  - Until a save succeeds the unsaved changes are also kept in this browser (localStorage), so closing the tab, a
 //    crash or a lost connection doesn't lose them: the next opening offers them back.
-import { rpc } from './api.js?v=6b6bf8c57e';
+import { rpc } from './api.js?v=1d21e83b3a';
 
 const JOURNAL = (id) => `scrapcasion-unsaved-${id}`;
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
