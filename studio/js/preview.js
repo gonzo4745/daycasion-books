@@ -3,12 +3,12 @@
 // Anything that needs attention (a photo that may print soft, text that doesn't fit its box, an item near the edge
 // that may be trimmed, blank pages added) is listed with its page. Regular scrapbooks are approved and ordered in the
 // app; Gathering scrapbooks are approved and ordered here (gorder.js).
-import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=133ae49ed0';
-import { rpc, signed, linkOf } from './api.js?v=133ae49ed0';
-import { isDesktop, state } from './app.js?v=133ae49ed0';
-import { gatheringPanel } from './gorder.js?v=133ae49ed0';
-import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=133ae49ed0';
-import { DEDICATION_LABEL } from './formats.js?v=133ae49ed0';
+import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=7416575c10';
+import { rpc, signed, linkOf } from './api.js?v=7416575c10';
+import { isDesktop, state } from './app.js?v=7416575c10';
+import { gatheringPanel } from './gorder.js?v=7416575c10';
+import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=7416575c10';
+import { DEDICATION_LABEL } from './formats.js?v=7416575c10';
 
 const WARN = {
   photo_soft: (w) => `A photo may print slightly soft (about ${w.ppi} pixels per inch). A larger version of the photo, or a smaller photo box, prints sharper.`,

@@ -228,3 +228,15 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 /* Round 8: a ScrapCasion gift (Redeem a gift; the gift's wording on its card) */
 .sc-gift-msg { font-weight: 600; line-height: 1.45; }
 .sc-gift-card h2 { margin-top: 0; }
+/* Studio entry (signed out): Sign in with "New to DayCasion? Create an account" beside it, and the gift / registration
+   code entries; computers: two columns (all visible without scrolling at 1440 x 900); phones: one column */
+.sc-landing{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;width:min(420px,100%);text-align:left}
+.sc-landing>.sc-signin,.sc-landing-codes>.sc-signin{width:100%;margin:0}
+.sc-landing-codes{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media (min-width:900px){.sc-landing{grid-template-columns:420px minmax(0,380px);width:auto;align-items:start}}
+.sc-new-acct{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.sc-new-acct .sc-new-acct-q{font-weight:600;color:var(--navy);margin:0}
+.sc-new-acct .sc-btn{margin-top:8px;text-decoration:none;color:var(--navy);border-color:var(--navy);min-height:44px}
+.sc-new-acct .sc-small{margin:8px 0 0}
+.sc-codes-head{margin-top:18px}
+.sc-up-card a.sc-btn:not(.primary){color:var(--navy);text-decoration:none}

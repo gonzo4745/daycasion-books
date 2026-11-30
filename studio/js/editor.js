@@ -1,15 +1,15 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=133ae49ed0';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=133ae49ed0';
-import { Doc } from './doc.js?v=133ae49ed0';
-import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=133ae49ed0';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=133ae49ed0';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=133ae49ed0';
-import { libraryPanel } from './library.js?v=133ae49ed0';
-import { lapsedRetained } from './account.js?v=133ae49ed0';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=133ae49ed0';
-import { standaloneWindow } from './standalone.js?v=133ae49ed0';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=7416575c10';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=7416575c10';
+import { Doc } from './doc.js?v=7416575c10';
+import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=7416575c10';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=7416575c10';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=7416575c10';
+import { libraryPanel } from './library.js?v=7416575c10';
+import { lapsedRetained } from './account.js?v=7416575c10';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=7416575c10';
+import { standaloneWindow } from './standalone.js?v=7416575c10';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

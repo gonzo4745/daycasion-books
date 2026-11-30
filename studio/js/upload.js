@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=133ae49ed0';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=133ae49ed0';
-import { formatBlock, isGifting, isGift } from './formats.js?v=133ae49ed0';
-import { allowanceInfo } from './standalone.js?v=133ae49ed0';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=7416575c10';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=7416575c10';
+import { formatBlock, isGifting, isGift } from './formats.js?v=7416575c10';
+import { allowanceInfo, standaloneOn } from './standalone.js?v=7416575c10';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */
@@ -197,7 +197,7 @@ const LABEL = { queued: 'Waiting to upload', checking: 'Checking…', uploading:
 /** The page. phone: the dedicated phone screen (app.js isPhone): no navigation, only this page and Sign out; `note`
  *  (why a link opened this page instead) is shown at the top; explain(home) adds the ended-Gatherings explanations
  *  when there's nowhere to add photos. On a computer: as before, with a link back to the scrapbooks. */
-export async function uploadView($app, { signOutNow, phone = false, note = '', explain = null } = {}) {
+export async function uploadView($app, { signOutNow, phone = false, note = '', explain = null, welcome = false } = {}) {
   let alive = true;
   const items = []; let seq = 0;
   const xhrs = new Map(); // item id -> active XMLHttpRequest
@@ -283,11 +283,16 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
     events.map((g) => h('div', { class: 'sc-up-event', dataset: { testid: 'up-event' } }, h('strong', {}, g.name), formatBlock(g, { compact: true, where: 'up' })))) : null;
   if (!targets.length) {
     const ended = phone && explain ? explain(home) : null;
-    main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-narrow sc-up-card', dataset: { testid: 'up-none' } }, h('h1', {}, 'Add photos'),
-      ...(waitNotes.length ? waitNotes : [h('p', {}, home.visible ? 'A DayCasion Photo or Video plan, or an open Gathering, is needed to add photos to ScrapCasion Studio.' : 'ScrapCasion Studio isn’t available for your account yet.')]),
-      phone ? h('p', {}, 'Invited to a Gathering? Enter the event code from your host.') : null,
-      phone ? h('p', { class: 'sc-small', dataset: { testid: 'up-gift-link' } }, 'Have a gift code? ', h('a', { href: '#/gift' }, 'Redeem a gift')) : null,
-      phone ? h('a', { class: 'sc-btn primary wide sc-up-big', href: '#/join', dataset: { testid: 'up-join' } }, 'Join a Gathering')
+    // an account ScrapCasion is hidden from (standalone off or not eligible): "coming soon" and the two code entries
+    const soon = !home.visible && !standaloneOn(home);
+    main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-narrow sc-up-card', dataset: { testid: 'up-none' } },
+      welcome ? h('p', { class: 'sc-badge ok', dataset: { testid: 'welcome' } }, 'Welcome! Your DayCasion account is ready.') : null,
+      h('h1', {}, soon && !waitNotes.length ? 'ScrapCasion is coming soon' : 'Add photos'),
+      ...(waitNotes.length ? waitNotes : [h('p', { dataset: soon ? { testid: 'coming-soon-text' } : null }, home.visible ? 'A DayCasion Photo or Video plan, or an open Gathering, is needed to add photos to ScrapCasion Studio.'
+        : 'ScrapCasion for everyone is coming soon: making your own scrapbooks isn’t open to every account yet. We’ll let you know when it’s ready.')]),
+      phone ? h('p', {}, 'Received a ScrapCasion gift, or a registration code from a Gathering host or your company? You can use it now.') : null,
+      phone ? h('a', { class: 'sc-btn primary wide sc-up-big', href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem a gift') : null,
+      phone ? h('a', { class: 'sc-btn wide sc-up-big', href: '#/join', dataset: { testid: 'up-join' } }, 'Enter a registration code')
         : h('a', { class: 'sc-btn wide sc-up-big', href: '#/' }, 'Back to my scrapbooks')), eventsBox || '', ended || '', signOutBig || '');
     return;
   }
