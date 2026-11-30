@@ -147,3 +147,81 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 .sc-address .sc-row{gap:8px;align-items:flex-end}.sc-address .sc-row>div{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
 .sc-approve{border:1px solid #e3dccf;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.sc-approve h3{margin:0}
 .sc-copies summary{cursor:pointer;font-weight:600}.sc-copies[open]{display:flex;flex-direction:column;gap:8px}
+/* saving problems (a page over the limits, a refused save, a missing photo), the version choice, dropped files */
+.sc-problem{display:flex;gap:12px;align-items:flex-start;background:#FFF4E0;border-bottom:1px solid #F2D29A;padding:10px 16px;flex:none}
+.sc-problem[hidden]{display:none}.sc-problem p{margin:2px 0 6px}.sc-problem svg{flex:none;margin-top:2px;color:#9A5B00}
+.sc-thumb.problem{border-color:#D97706;border-style:dashed}.sc-thumb.problem.on{border-style:solid}
+.sc-status.invalid{color:#9A5B00;background:#FFF4E0}
+.sc-dlg-col{display:flex;flex-direction:column;gap:10px;margin-top:18px}.sc-dlg-col .sc-btn{white-space:normal;text-align:center;min-height:44px}
+.sc-conflict-list{margin:8px 0 0;padding-left:20px;max-height:40vh;overflow:auto}.sc-conflict-list li{margin:4px 0}
+.sc-library.drop{outline:3px dashed var(--focus);outline-offset:-6px}
+/* Add photos (upload.js, #/upload): phones and computers; large touch targets, no horizontal scrolling at 375 px */
+.sc-up{max-width:720px}.sc-up-card{padding:20px}.sc-up-card h1{margin-bottom:8px}
+.sc-up-big{min-height:52px;font-size:17px;font-weight:700;margin:6px 0 8px;text-decoration:none}
+.sc-up-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+.sc-up-input:focus-visible+.sc-up-big{outline:3px solid var(--focus);outline-offset:2px}
+.sc-up-targets{border:1px solid var(--line);border-radius:10px;padding:6px 12px 8px;margin:10px 0;min-width:0}.sc-up-targets legend{font-weight:600;padding:0 4px}
+.sc-up-target{min-height:44px;margin:0;font-weight:500}.sc-up-target input{width:22px;height:22px;flex:none}
+.sc-up-summary:empty{display:none}.sc-up-summary.ok{background:#E9F4EC;border-color:#BFDCC8}.sc-up-summary .sc-btn{margin-top:10px;white-space:normal}
+.sc-up-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sc-up-row{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;min-width:0}
+.sc-up-thumb{flex:none;width:56px;height:56px;border-radius:8px;background:#EFEAE2;color:#8A8172;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;font-size:11px;font-weight:700}
+.sc-up-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.sc-up-body{flex:1;min-width:0}.sc-up-body p{margin:0}
+.sc-up-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-up-status{overflow-wrap:anywhere}.sc-up-status.ok{color:var(--ok);font-weight:600}.sc-up-msg{font-weight:400}
+.sc-up-spin{display:inline-block;width:14px;height:14px;border-width:2px;vertical-align:-2px;margin-right:6px}
+.sc-up-bar{height:6px;border-radius:3px;background:#EFEAE2;overflow:hidden;margin:4px 0}.sc-up-bar[hidden]{display:none}
+.sc-up-bar span{display:block;height:100%;width:0;background:var(--coral);transition:width .2s}
+.sc-up-act .sc-btn{min-height:44px;min-width:64px}
+.sc-up-back{margin-top:16px;text-align:center}.sc-up-back a{color:var(--focus)}
+.sc-up-home{margin-top:8px;min-height:44px;text-decoration:none;white-space:normal}
+@media (max-width:600px){.sc-shell:has(.sc-up) .sc-top{padding:10px 16px;gap:8px}.sc-up-email{display:none}.sc-main.sc-up{padding:12px}.sc-up-card{padding:16px}.sc-up-card h1{font-size:24px}}
+/* the library: uploads not ready yet, and the phone hint */
+.sc-phone-hint{margin:8px 0 0}
+.sc-upload-wait,.sc-upload-failed{aspect-ratio:1;border-radius:6px;background:#F2EEE7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:4px;color:var(--muted)}
+.sc-upload-wait .sc-spinner{width:20px;height:20px;border-width:2px}
+.sc-upload-failed{grid-column:1/-1;aspect-ratio:auto;flex-direction:row;justify-content:flex-start;text-align:left;padding:8px 30px 8px 8px;background:#FCE8E6;color:#B3261E}.sc-upload-failed svg{flex:none}
+/* Account (account.js, #/account): phones and computers; the header's Account link; Gathering status lines */
+.sc-account{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:18px;min-width:0}
+.sc-account .sc-section-head{margin-bottom:0}.sc-account a{color:var(--focus)}
+.sc-acct{padding:20px;min-width:0;overflow-wrap:anywhere}.sc-acct h2{margin-bottom:10px}.sc-acct .sc-badge{margin:0 0 8px}
+.sc-acct .sc-note{margin:10px 0 0}.sc-acct .sc-note .sc-row{flex-wrap:wrap}.sc-acct .sc-note input{flex:1;min-width:0}
+.sc-acct-g{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.sc-acct-g:first-of-type{border-top:0;margin-top:0;padding-top:0}.sc-acct-g h3{margin:0 0 4px;font-size:17px}
+.sc-danger-zone{border-color:#EFC7C3}.sc-danger-zone h2{color:#8C1D18}.sc-danger-zone .sc-btn{white-space:normal;min-height:44px}
+.sc-delete-confirm{display:flex;flex-direction:column;gap:6px}.sc-delete-confirm input{max-width:260px;text-transform:uppercase}.sc-delete-confirm .sc-row{margin-top:8px;gap:10px}
+.sc-top-right a.sc-btn{text-decoration:none;color:inherit}.sc-gathering .sc-note strong{overflow-wrap:anywhere}
+@media (max-width:600px){.sc-top{padding:10px 16px;gap:8px}.sc-top-right{gap:4px}.sc-top-email{display:none}.sc-brand span{font-size:16px}
+  .sc-main{padding:16px}.sc-acct{padding:16px}.sc-account h1{font-size:24px}.sc-top .sc-btn{padding:6px 8px}}
+/* phones (app.js isPhone): the Add photos screen only; large touch targets, no horizontal scrolling from 320 px */
+.sc-phone .sc-top{padding:10px 16px;gap:8px}.sc-phone .sc-top .sc-btn{min-height:44px;padding:8px 14px}.sc-phone .sc-brand span{font-size:16px}
+.sc-phone .sc-up-email{display:none}.sc-phone .sc-main.sc-up{padding:12px;max-width:640px}
+.sc-phone .sc-up-target{min-height:48px}.sc-phone .sc-up-back a{display:inline-block;padding:12px 4px}
+.sc-phone .sc-note{overflow-wrap:anywhere}
+.sc-up-computer{display:flex;gap:8px;align-items:flex-start;background:#E9F4EC;border:1px solid #BFDCC8;border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:500;overflow-wrap:anywhere}
+.sc-up-computer svg{flex:none;margin-top:2px;color:var(--ok)}
+.sc-up-foot{margin:16px 0 8px}.sc-up-foot .sc-btn{font-size:16px;font-weight:600}
+/* editor: a text box whose text doesn't fit (the print renderer's rule; editor.js textFits) */
+.sc-overflow{position:absolute;outline:2px dashed #B3261E;outline-offset:1px;pointer-events:none;transform-origin:50% 50%}
+.sc-overflow span{position:absolute;left:0;bottom:-20px;font-size:11px;font-weight:700;color:#fff;background:#B3261E;padding:1px 6px;border-radius:3px;white-space:nowrap}
+.sc-prop-warn{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#FCE8E6;color:#8C1D18;font-size:13px}
+/* small screens: the email-code box (gorder.js verifyEmailBox) wraps inside its card (360 px phones) */
+@media (max-width:600px){.sc-note>div{min-width:0;overflow-wrap:anywhere}.sc-note .sc-row{flex-wrap:wrap}.sc-note #vcode{flex:1 1 120px;min-width:0;max-width:100%}
+  .sc-note [data-testid=verify-submit],.sc-note [data-testid=verify-send]{min-height:44px}}
+/* narrow windows and phones: long badges (deadline, "kept with no deadline") wrap instead of widening the page */
+@media (max-width:600px){.sc-badge{width:auto;max-width:100%;white-space:normal}}
+/* Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page, standalone */
+.sc-format{margin:8px 0 4px;min-width:0;overflow-wrap:anywhere}.sc-format p{margin:4px 0}.sc-format .sc-row{align-items:center;gap:8px;margin:4px 0}
+.sc-format select,.sc-format input[type=text]{font:inherit;padding:7px 9px;border:1px solid #cfc6b6;border-radius:8px;background:#fff;min-width:0;max-width:100%}
+.sc-format input[type=text]{flex:1 1 220px}.sc-format .sc-label{margin:0;font-weight:600}
+.sc-meet{display:inline-flex;text-decoration:none;margin:4px 0}.sc-meet-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sc-attend{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin:12px 0 4px}.sc-attend legend{font-weight:600;padding:0 4px}
+.sc-attend .sc-check{margin:6px 0;min-height:32px}
+.sc-thumb-ded{cursor:default;position:relative}.sc-thumb-ded span{display:inline-flex;align-items:center;gap:3px}
+.sc-thumb-ded::after{content:"";position:absolute;inset:0;border-radius:6px;background:repeating-linear-gradient(135deg,rgba(10,22,64,.04) 0 6px,transparent 6px 12px);pointer-events:none}
+.sc-ded-lock{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(10,22,64,.86);color:#fff;font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none}
+.sc-proof-ded figcaption{font-weight:600}
+.sc-btn.disabled{opacity:.5;pointer-events:none}
+.sc-up-events h2{font-size:1.1rem;margin:0 0 8px}.sc-up-event{padding:8px 0;border-top:1px solid var(--line)}.sc-up-event:first-of-type{border-top:0}
+.sc-format.compact .sc-meet{min-height:44px;align-items:center}.sc-format.compact select{min-height:44px}
+@media (max-width:600px){.sc-format .sc-row{flex-wrap:wrap}.sc-attend .sc-check{min-height:44px}}

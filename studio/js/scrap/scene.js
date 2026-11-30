@@ -12,7 +12,7 @@
 //            bg (box colour), pad (pt), radius (pt)
 //   sticker: s (sticker key), flip (bool)
 //   shape:   s (shape key), fill, stroke, sw (stroke width pt), flip (bool)
-import { pageBox, fontOf, color, patternSvg, PATTERN_KEYS, TEXTURES, TEXTURE_KEYS, FRAME_KEYS, SHAPE_KEYS, seeded, fontFiles } from './catalog.js?v=1d21e83b3a';
+import { pageBox, fontOf, color, patternSvg, PATTERN_KEYS, TEXTURES, TEXTURE_KEYS, FRAME_KEYS, SHAPE_KEYS, seeded, fontFiles } from './catalog.js?v=ef85f76d9d';
 
 export const RENDER_VERSION = 'scrap-1';
 const num = (v, d = 0, lo = -10000, hi = 10000) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };

@@ -6,7 +6,9 @@
 (function () {
   'use strict';
   if (window.DC_FRAMED) return;
-  const { CFG, call, familyTitle, periodLabel, fmtDate, plainErr, errText, download, el, icon } = window.DcBooks;
+  const { CFG, call, familyTitle, periodLabel, fmtDate, plainErr, errText, download, el, icon, modal, notice } = window.DcBooks;
+  // in-page dialogs (common.js modal / notice), never the browser's alert / confirm: they stay open until answered
+  const failed = (r) => notice('That didn\u2019t work', plainErr(r, 'Please try again.'));
   const API = CFG.supabaseUrl;
   const KEEP = 'dc-books-session'; // localStorage when "Keep me signed in" (default), else sessionStorage
   const $app = document.getElementById('app');
@@ -59,6 +61,8 @@
   function signOut(message) {
     if (session) call(`${API}/auth/v1/logout`, { method: 'POST', token: session.access_token });
     session = null; saveSession(); library = null; closeReader();
+    // this account's remembered details on this computer (ScrapCasion Studio's shipping address shares this site)
+    try { localStorage.removeItem('dc-studio-ship-to'); sessionStorage.removeItem('dc-studio-ship-to'); } catch (e) { /* storage off */ }
     if (location.hash !== '#/') history.replaceState(null, '', '#/');
     viewSignIn(message);
   }
@@ -98,7 +102,10 @@
     show(page(el('h1', { class: 'page', text: 'Your Keepsakes, in any browser' }),
       el('p', { class: 'lede', text: 'Read your DayCasion books as a flipbook on your computer, tablet or phone, and share them privately with family. Ordering a hardcover? Review its proof here on a bigger screen before you order.' }),
       el('div', { class: 'card narrow' }, el('h2', { text: 'Sign in to DayCasion' }),
-        el('p', { class: 'muted small', text: 'Use the account you use in the DayCasion app. Forgot your password? Reset it in the app.' }), form)));
+        el('p', { class: 'muted small', text: 'Use the account you use in the DayCasion app.' }), form,
+        // the web reset (the same as ScrapCasion Studio's; its link comes back here with ?back=books) or the app's
+        el('p', { class: 'muted small' }, 'Forgot your password? ', el('a', { href: 'studio/?back=books#/forgot', 'data-testid': 'books-forgot', text: 'Reset it here' }),
+          ', or in the DayCasion app. The new password works in both.'))));
     email.focus();
   }
 
@@ -125,7 +132,10 @@
     const empty = !library.books.length ? el('div', { class: 'card' }, el('h2', { text: library.visible ? 'No books yet' : 'Keepsakes aren\'t available for this account yet' }),
       el('p', { class: 'muted', text: library.visible ? 'Order a Year in Review or Life Story Biography eBook in the DayCasion app. It appears here when it\'s ready.' : 'Your finished DayCasion books will appear here.' })) : null;
     const testTools = el('div');
-    (quiet === true ? refreshShow : show)(page(el('h1', { class: 'page', text: 'My Keepsakes' }), intro, empty, grid, testTools));
+    // printed books (Keepsakes, ScrapCasion and Gathering books): report a problem (claims.js)
+    const claimsLink = el('p', { class: 'small muted claims-line', 'data-testid': 'claims-link' }, 'A printed book arrived damaged, with a printing problem, or not at all? ',
+      el('a', { href: '#/claims', text: 'Report a problem' }));
+    (quiet === true ? refreshShow : show)(page(el('h1', { class: 'page', text: 'My Keepsakes' }), intro, empty, grid, claimsLink, testTools));
     covers(ready);
     proofCovers(proofs);
     uatTools(testTools);
@@ -144,7 +154,7 @@
     const act = async (fn, btn) => {
       btn.disabled = true;
       const x = await rpc(fn, fn === 'dc_keepsake_uat_archive' ? { p_keep: [] } : {}).catch(() => null);
-      if (!x || !x.ok) { btn.disabled = false; return alert(plainErr(x, 'Please try again.')); }
+      if (!x || !x.ok) { btn.disabled = false; return failed(x); }
       viewLibrary(true);
     };
     const hide = el('button', { type: 'button', class: 'btn small secondary', text: 'Hide my test books', disabled: !st.shown,
@@ -185,7 +195,10 @@
         el('p', { class: `status ${b.status === 'proof_ready' ? 'ok' : b.status === 'failed' ? 'err' : 'muted'}`, text: printedStatus(b) }),
         reviewable ? el('div', { class: 'actions' }, el('a', { class: 'btn small', href: `#/proof/${b.id}`, text: 'Review proof' }))
           : el('p', { class: 'muted small', text: hard && b.stage === 'preview' && !['failed'].includes(b.status)
-            ? 'Your proof appears here when it\'s ready.' : 'See this book in the DayCasion app.' })));
+            ? 'Your proof appears here when it\'s ready.' : 'See this book in the DayCasion app.' }),
+        // a shipped book: damaged, misprinted or never arrived? (claims.js)
+        b.stage === 'print' && b.status === 'shipped' ? el('div', { class: 'actions' }, el('a', { class: 'btn small secondary', href: `#/claim/${b.id}`,
+          'data-testid': 'claim-link', text: 'Report a problem' })) : null));
   }
   async function proofCovers(books) { // each hardcover preview's current front cover (owner-only private links)
     const list = books.filter((b) => b.cover && b.cover.preview_path);
@@ -234,7 +247,7 @@
       if (!r.ok || !r.data || !r.data.signedURL) throw new Error('sign');
       download(`${API}/storage/v1${r.data.signedURL.startsWith('/') ? '' : '/'}${r.data.signedURL}&download=DayCasion-Keepsake.pdf`);
     } catch (e) {
-      if (e.message !== 'signed-out') alert('We couldn\'t get the PDF. Please try again.');
+      if (e.message !== 'signed-out') notice('The PDF couldn\u2019t be downloaded', 'We couldn\'t get the PDF. Please try again.');
     } finally { if (btn) btn.disabled = false; }
   }
 
@@ -348,8 +361,9 @@
         fresh, state.available ? form : null,
         el('h3', { text: 'Your links' }), list,
         active > 1 ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn small danger', text: 'Stop sharing this book', onclick: async () => {
-          if (!confirm(`Stop all ${active} links? Anyone using them will no longer be able to open the book.`)) return;
-          const r = await rpc('dc_keepsake_share_revoke_all', { p_order_id: orderId }); if (!r.ok) alert(plainErr(r, 'Please try again.'));
+          if (!(await modal({ title: 'Stop sharing this book?', text: `Stop all ${active} links? Anyone using them will no longer be able to open the book.`,
+            ok: 'Stop all links', danger: true }))) return;
+          const r = await rpc('dc_keepsake_share_revoke_all', { p_order_id: orderId }); if (!r.ok) await failed(r);
           created = null; await load().catch(() => {});
         } })) : null].filter(Boolean));
       if (fresh) fresh.querySelector('input').select();
@@ -378,19 +392,20 @@
         const apply = async () => {
           const exp = ends.value(); if (exp === undefined || ends.sel.value === '') return;
           const r = await rpc('dc_keepsake_share_update', { p_link_id: l.id, p_expires_at: exp, p_no_expiry: exp === null });
-          if (!r.ok) { alert(plainErr(r, 'Please try again.')); ends.sel.value = ''; return; } await load();
+          if (!r.ok) { await failed(r); ends.sel.value = ''; return; } await load();
         };
         ends.sel.addEventListener('change', () => { if (ends.sel.value !== 'date') apply(); });
         ends.date.addEventListener('change', apply);
         acts.push(el('span', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, ends.sel, ends.date));
         acts.push(el('button', { type: 'button', class: 'btn small secondary', text: l.allow_pdf ? 'Turn PDF off' : 'Allow PDF', onclick: async () => {
-          const r = await rpc('dc_keepsake_share_update', { p_link_id: l.id, p_allow_pdf: !l.allow_pdf }); if (!r.ok) return alert(plainErr(r, 'Please try again.')); await load();
+          const r = await rpc('dc_keepsake_share_update', { p_link_id: l.id, p_allow_pdf: !l.allow_pdf }); if (!r.ok) return failed(r); await load();
         } }));
         for (const s of acts[0].querySelectorAll('select')) s.style.width = 'auto';
       }
       if (l.status !== 'revoked') acts.push(el('button', { type: 'button', class: 'btn small danger', text: 'Stop link', onclick: async () => {
-        if (!confirm(`Stop "${name}"? Anyone using this link will no longer be able to open the book.`)) return;
-        const r = await rpc('dc_keepsake_share_revoke', { p_link_id: l.id }); if (!r.ok) return alert(plainErr(r, 'Please try again.'));
+        if (!(await modal({ title: 'Stop this link?', text: `Stop "${name}"? Anyone using this link will no longer be able to open the book.`,
+          ok: 'Stop link', danger: true }))) return;
+        const r = await rpc('dc_keepsake_share_revoke', { p_link_id: l.id }); if (!r.ok) return failed(r);
         if (created && created.id === l.id) created = null; await load();
       } }));
       return el('li', {}, el('span', { class: 'lname', text: name }), linkStatus(l), el('span', { class: 'lmeta', text: meta }),
@@ -475,8 +490,8 @@
     if (c && !busy && c.grade === 'blurry') {
       coverNotes.push(el('p', { class: 'muted small', text: c.warning || '' }));
       if (c.ack_needed && reviewing) coverNotes.push(el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn small secondary', text: 'I understand, use this photo',
-        onclick: async (e) => { e.currentTarget.disabled = true; const r = await rpc('dc_keepsake_set_cover', { p_order_id: orderId, p_media_id: c.media_id, p_acknowledge: true });
-          if (!r.ok) { e.currentTarget.disabled = false; return alert(plainErr(r, 'Please try again.')); } viewProof(orderId, true); } })));
+        onclick: async (e) => { const b = e.currentTarget; b.disabled = true; const r = await rpc('dc_keepsake_set_cover', { p_order_id: orderId, p_media_id: c.media_id, p_acknowledge: true });
+          if (!r.ok) { b.disabled = false; return failed(r); } viewProof(orderId, true); } })));
       else if (c.acknowledged) coverNotes.push(el('p', { class: 'muted small', text: 'You confirmed this photo for the cover.' }));
     }
     if (c && !busy && c.error === 'cover_change_failed') coverNotes.push(el('p', { class: 'err small', text: 'We couldn\'t change the cover photo, so your previous cover is kept. Please try again or choose another photo.' }));
@@ -683,9 +698,18 @@
     // Gatherings (DayCasion administration only: the dc_gathering_admin_* functions refuse everyone else)
     const ga = location.hash.match(/^#\/staff\/gatherings(?:\/([0-9a-f-]{36}))?$/i);
     if (ga && window.DcGatherings) return window.DcGatherings.route(staffCtx, { id: ga[1] || null });
+    // every physical book order (staff: hardcover_corrections or gatherings scope, checked by the server)
+    const po = location.hash.match(/^#\/staff\/orders(?:\/([0-9a-f-]{36}))?$/i);
+    if (po && window.DcOrders) return window.DcOrders.route(staffCtx, { gathering: po[1] || null });
     // the staff workspace (DayCasion staff only: every call is refused by the server for anyone else)
     const st = location.hash.match(/^#\/staff(?:\/([0-9a-f-]{36}))?(?:\/(read|draft)(?:\/(\d{1,4}))?)?$/i);
-    if (st && window.DcStaff) return window.DcStaff.route(staffCtx, { orderId: st[1] || null, view: st[2] || null, page: Number(st[3] || 0) });
+    if (st && window.DcStaff) return Promise.resolve(window.DcStaff.route(staffCtx, { orderId: st[1] || null, view: st[2] || null, page: Number(st[3] || 0) }))
+      .then((v) => { if (!st[1] && window.DcOrders) window.DcOrders.landingLink(); return v; });
+    // printed-book claims: the customer's own (claims.js) and the staff queue (staffclaims.js; scope checked by the server)
+    const sc = location.hash.match(/^#\/staff\/claims(?:\/(order)\/([0-9a-f-]{36})|\/([0-9a-f-]{36}))?$/i);
+    if (sc && window.DcStaffClaims) return window.DcStaffClaims.route(staffCtx, { id: sc[3] || null, order: sc[2] || null });
+    const cl = location.hash.match(/^#\/(?:claims|claim\/([0-9a-f-]{36}))$/i);
+    if (cl && window.DcClaims) return window.DcClaims.route(staffCtx, { orderId: cl[1] || null });
     const pr = location.hash.match(/^#\/proof\/([0-9a-f-]{36})(?:\/(read)(?:\/(\d{1,4}))?|\/(change))?$/i);
     if (pr) return pr[2] || pr[4] ? viewProofReader(pr[1], Number(pr[3] || 0), pr[4] ? 'change' : null) : viewProof(pr[1]);
     document.title = 'My Keepsakes · DayCasion';
@@ -694,7 +718,10 @@
   // what the staff workspace (staff.js) uses of this page: the session's server calls, private links, the page frame and
   // the flipbook (one reader at a time)
   const staffCtx = { rpc, authed, signUrls, show, refreshShow, page, el, icon, API, plainErr, money, fmtDate, poll, stopPoll, closeReader,
-    get email() { return session && session.email; },
+    get email() { return session && session.email; }, publishableKey: CFG.publishableKey,
+    // for direct uploads (claims.js photos): the current access token (renewed when it is about to expire)
+    token: async () => { if (session && session.expires_at - Date.now() / 1000 < 90) await refresh(); return session ? session.access_token : null; },
+    refreshToken: async () => (await refresh()) === true,
     openReader: (opts) => { $app.replaceChildren(); document.body.classList.add('reading'); const root = el('div', { id: 'reader' });
       document.body.append(root); reader = window.DcFlipbook.open(root, opts); return reader; } };
   window.addEventListener('hashchange', () => { route(); });

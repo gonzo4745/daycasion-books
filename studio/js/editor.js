@@ -1,16 +1,46 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=1d21e83b3a';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=1d21e83b3a';
-import { Doc } from './doc.js?v=1d21e83b3a';
-import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=1d21e83b3a';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=1d21e83b3a';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=1d21e83b3a';
-import { libraryPanel } from './library.js?v=1d21e83b3a';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=ef85f76d9d';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=ef85f76d9d';
+import { Doc } from './doc.js?v=ef85f76d9d';
+import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=ef85f76d9d';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=ef85f76d9d';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=ef85f76d9d';
+import { libraryPanel } from './library.js?v=ef85f76d9d';
+import { lapsedRetained } from './account.js?v=ef85f76d9d';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=ef85f76d9d';
+import { standaloneWindow } from './standalone.js?v=ef85f76d9d';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ---- text that doesn't fit its box, warned on the page (audit M12). The approved proof (the print render) stays
+// authoritative; this only warns early. The print renderer's rule (book-engine worker.mjs printPdf, in Chromium): the
+// text's scrollHeight > its box's clientHeight + 1 px. Chromium (Chrome, Edge) lays the editor's page out exactly like
+// the print render (cross-browser test: 45/45 boxes), so there its own scrollHeight is used, unchanged. Safari's WebKit
+// (and Firefox) leave the last line's glyphs out of scrollHeight when a font's ascent + descent is taller than the line
+// spacing (Pacifico, Shadows Into Light: 120 px in WebKit, 123-124 px printed), so there the text's height is measured
+// the way Chromium counts it: the bottom of the text INCLUDING each line's glyph box (Range client rects, measured
+// unrotated and divided by the zoom), never less than scrollHeight. Line-break differences between engines can't be
+// corrected here (the cross-browser test reports them); the preview's warnings come from the print render.
+const UA = navigator.userAgent || '';
+export const CHROMIUM = navigator.userAgentData?.brands?.some((b) => /Chromium/.test(b.brand)) ?? (/\b(?:Chrome|Chromium|HeadlessChrome)\/\d/.test(UA) && !/\b(?:CriOS|FxiOS|EdgiOS)\//.test(UA));
+/** Does the text in this rendered box (.sc-tx) overflow, as the print render would measure it? zoom: the page's scale. */
+export function textOverflows(tx, zoom = 1) {
+  const inner = tx.firstElementChild; if (!inner) return false;
+  let need = inner.scrollHeight;
+  if (!CHROMIUM && inner.textContent) {
+    const host = tx.closest('[data-id]'), keep = host ? host.style.transform : '';
+    if (keep) host.style.transform = 'none'; // measured unrotated (the rects are the screen's, axis-aligned)
+    try {
+      const top = inner.getBoundingClientRect().top, r = document.createRange(); r.selectNodeContents(inner);
+      for (const b of r.getClientRects()) if (b.height) need = Math.max(need, (b.bottom - top) / zoom);
+    } finally { if (keep) host.style.transform = keep; }
+  }
+  return need > tx.clientHeight + 1;
+}
 const r2 = (v) => Math.round(v * 100) / 100;
+export const CROP_MAX = 8; // photo zoom: the slider and the mouse wheel (the renderer accepts 1-8)
 
 export async function editorView(projectId, $app) {
   $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-spinner' })));
@@ -21,27 +51,46 @@ export async function editorView(projectId, $app) {
     $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-card sc-narrow' }, h('p', { class: 'sc-error' }, e.message), btn('Back to my scrapbooks', () => { location.hash = '#/'; }, { kind: 'primary' }))));
     return;
   }
+  // the Studio's home data (standalone ScrapCasion, a standalone scrapbook's window): read once if the editor was opened
+  // directly (a link or a reload), or again when it predates this scrapbook (just created)
+  if (!state.home || !(state.home.projects || []).some((x) => x.id === project.id)) { try { state.home = await rpc('dc_scrap_home', { p_include_events: true }); } catch (e) { /* the server still decides */ } }
   // per scrapbook (the server decides): regular scrapbooks need ScrapCasion and a plan; a Gathering scrapbook needs a
   // subscription or the Gathering's open access window
   const canEdit = project.can_edit ?? (state.home ? state.home.can_edit !== false : true);
   // non-subscribers make their Gathering scrapbook with photos they upload (memory photos are part of the plan)
-  const uploadsOnly = !!project.gathering_id && !(state.home && state.home.subscriber);
+  // (standalone ScrapCasion: no plan, so no memories either; uploads count toward its own allowance)
+  const standalone = !project.gathering_id && state.home?.standalone?.active === true && state.home.standalone.enabled === true;
+  const uploadsOnly = (!!project.gathering_id && !(state.home && state.home.subscriber)) || standalone;
   // a Gathering's book rules: at most 80 pages; a corporate event's logo zone on the front cover
   let ginfo = null;
   if (project.gathering_id) { try { ginfo = await rpc('dc_gathering_studio_info', { p_gathering: project.gathering_id }); } catch (e) { /* the server still checks */ } }
-  const E = { cur: project.pages[1]?.id || project.pages[0].id, sel: null, zoom: 'fit', crop: false, guides: true, editingText: null, clip: null, mode: null };
+  // Round 4: a corporate / Corporate Gifting book prints a DEDICATION page (dc_gathering_studio_info.dedication) as
+  // interior page 1, before the member's pages (book-engine scrap/worker.mjs: member page i prints as page i + 1). The
+  // editor shows it locked in the page strip (E.ded: it is on the canvas) and draws every member page with its PRINTED
+  // position, so the gutter (binding) side and the safe area match print. The page cap includes it (max_editable_pages).
+  const ded = ginfo?.dedication || null, off = ded ? 1 : 0, cap = pageCap(ginfo);
+  // Round 5: a corporate program without a company name has no dedication page yet: no preview until it has one
+  const dedMissing = dedicationMissing(ginfo);
+  // Round 5: a standalone scrapbook's 45 days (to complete and order it), from the Studio's home data
+  const win = standaloneWindow((state.home?.projects || []).find((x) => x.id === project.id), state.home);
+  const printedAt = (i) => (i ? i + off : 0);
+  const E = { cur: project.pages[1]?.id || project.pages[0].id, sel: null, zoom: 'fit', crop: false, guides: true, editingText: null, clip: null, mode: null, ded: false };
+  const dedLocked = () => toast('The dedication page is added automatically and can’t be changed. Choose one of your own pages in the page strip.', 'error');
   // ---- photos: where each one is and its shape
   const media = new Map(project.media.filter((m) => m.ok).map((m) => [`${m.k}:${m.id}`, { bucket: m.bucket, path: m.path, thumb: m.thumb, ar: m.width && m.height ? m.width / m.height : null }]));
   const aspects = new Map(); const pending = new Set();
   const keyOf = (src) => `${src.k}:${src.id}`;
   function ensureMedia(keys) {
-    const need = keys.filter((k) => media.has(k) && (!linkOf(media.get(k).bucket, media.get(k).path) || !aspects.has(k)) && !pending.has(k));
+    const need = keys.filter((k) => media.has(k) && (!freshLink(media.get(k).bucket, media.get(k).path) || !aspects.has(k)) && !pending.has(k));
     if (!need.length) return;
     need.forEach((k) => pending.add(k));
     const groups = {}; for (const k of need) { const m = media.get(k); (groups[m.bucket] ||= []).push(m.path); }
     Promise.all(Object.entries(groups).map(([b, p]) => signed(b, p))).then(() => Promise.all(need.map((k) => new Promise((ok) => {
       const m = media.get(k), url = linkOf(m.bucket, m.path); if (!url) { ok(); return; }
-      const img = new Image(); img.onload = () => { aspects.set(k, img.naturalWidth / img.naturalHeight); ok(); }; img.onerror = ok; img.src = url;
+      const img = new Image(); let retried = false;
+      img.onload = () => { aspects.set(k, img.naturalWidth / img.naturalHeight); ok(); };
+      img.onerror = async () => { if (retried) { ok(); return; } retried = true; const u2 = await refreshLink(m.bucket, m.path); if (u2) img.src = u2; else ok(); }; // an expired link: signed again once
+      img.src = url;
     })))).then(() => { need.forEach((k) => pending.delete(k)); renderStage(); renderStrip(); renderProps(); });
   }
   const resolver = (src, el) => {
@@ -55,20 +104,24 @@ export async function editorView(projectId, $app) {
 
   // ---- the document
   const doc = new Doc(project, {
+    limits: state.home?.limits,
     onChange: (info) => { if (info?.proofsExpired) toast('Your earlier preview is out of date now. Make a new preview when you’re ready.'); refresh(); },
-    onStatus: (s, msg) => { renderStatus(); if (s === 'error') toast(msg || 'This change couldn’t be saved.', 'error'); },
+    onStatus: (s, msg) => { renderStatus(); if (s === 'error' && msg) toast('This change couldn’t be saved. See the message above the page.', 'error'); },
+    onProblem: () => { renderProblem(); renderStrip(); },
     onConflict: async () => {
-      await dialog((close) => h('div', { class: 'sc-dlg' }, h('h2', {}, 'This scrapbook changed in another window'),
-        h('p', {}, 'It was saved from another window or tab, so this window stopped saving to avoid overwriting it. Reload to continue with the latest version. Changes made here are kept on this computer and offered back after reloading.'),
-        h('div', { class: 'sc-dlg-actions' }, btn('Reload', () => close(true), { kind: 'primary' }))), { label: 'Scrapbook changed elsewhere' });
-      location.reload();
+      // the unsaved changes are already kept on this computer (Doc wrote them before calling this)
+      const r = await dialog((close) => h('div', { class: 'sc-dlg', dataset: { testid: 'conflict-dialog' } }, h('h2', {}, 'This scrapbook changed in another window'),
+        h('p', {}, 'It was saved from another window, tab or device, so this window stopped saving to avoid overwriting it.'),
+        h('p', {}, 'Nothing is lost: the changes made here are kept on this computer. Reload to see what changed, then choose which version to keep.'),
+        h('div', { class: 'sc-dlg-actions' }, btn('Not now', () => close(false), { testid: 'conflict-later' }), btn('Reload and choose', () => close(true), { kind: 'primary', testid: 'conflict-reload' }))), { label: 'Scrapbook changed elsewhere' });
+      if (r) { cleanup(); location.reload(); }
     },
   });
   const page = () => doc.page(E.cur) || doc.pages[0];
   const pageIndex = () => doc.pages.indexOf(page());
   const els = () => page().data.els || (page().data.els = []);
   const selected = () => (E.sel ? els().find((e) => e.id === E.sel) : null);
-  const box = () => pageBox(page().kind, pageIndex());
+  const box = () => (E.ded ? pageBox('page', 1) : pageBox(page().kind, printedAt(pageIndex())));
 
   // ---- layout
   const status = h('span', { class: 'sc-status', role: 'status', dataset: { testid: 'save-status' } });
@@ -84,7 +137,8 @@ export async function editorView(projectId, $app) {
     btn('', () => setZoom(zoomVal() / 1.2), { ico: 'zoomout', title: 'Zoom out' }), zoomL, btn('', () => setZoom(zoomVal() * 1.2), { ico: 'zoomin', title: 'Zoom in' }),
     btn('Fit', () => setZoom('fit'), { kind: 'ghost' }),
     btn('', () => { E.guides = !E.guides; drawOverlay(); }, { ico: 'guide', title: 'Show or hide the print guides (trim, bleed, safe area)', testid: 'guides' }), h('span', { class: 'sc-sep' }),
-    btn('Preview book', async () => { location.hash = `#/p/${projectId}/preview`; }, { kind: 'primary', ico: 'eye', testid: 'preview' }));
+    btn('Preview book', async () => { if (dedMissing) { toast(DEDICATION_MISSING, 'error'); return; } location.hash = `#/p/${projectId}/preview`; },
+      { kind: 'primary', ico: 'eye', testid: 'preview', disabled: dedMissing, title: dedMissing ? DEDICATION_MISSING : null }));
   const stageWrap = h('div', { class: 'sc-stage-wrap', tabindex: '0', 'aria-label': 'Page canvas' });
   const stage = h('div', { class: 'sc-stage' });
   const pageHolder = h('div', { class: 'sc-page-holder' });
@@ -93,9 +147,15 @@ export async function editorView(projectId, $app) {
   const left = h('aside', { class: 'sc-left' }), right = h('aside', { class: 'sc-right', 'aria-label': 'Selected item' });
   const strip = h('div', { class: 'sc-strip', 'aria-label': 'Pages' });
   const stripBar = h('div', { class: 'sc-strip-bar' });
-  const root = h('div', { class: 'sc-editor' + (canEdit ? '' : ' readonly') }, top, h('div', { class: 'sc-ed-body' }, left, h('div', { class: 'sc-center-col' }, stageWrap, h('div', { class: 'sc-strip-wrap' }, stripBar, strip)), right));
+  const problemBar = h('div', { class: 'sc-problem', role: 'alert', hidden: true, dataset: { testid: 'save-problem' } });
+  // what blocks a preview or ordering, said above the page (the server's messages)
+  const noteBar = dedMissing ? h('div', { class: 'sc-problem', role: 'note', dataset: { testid: 'dedication-missing' } }, icon('lock'), h('div', {}, h('strong', {}, 'Your book can’t be previewed yet'), h('p', {}, DEDICATION_MISSING)))
+    : win ? h('div', { class: 'sc-problem', role: 'note', dataset: { testid: win.ended ? 'editor-window-ended' : 'editor-window' } }, icon(win.ended ? 'lock' : 'book'), h('div', {}, h('p', {}, win.text))) : null;
+  const root = h('div', { class: 'sc-editor' + (canEdit ? '' : ' readonly') }, top, problemBar, noteBar, h('div', { class: 'sc-ed-body' }, left, h('div', { class: 'sc-center-col' }, stageWrap, h('div', { class: 'sc-strip-wrap' }, stripBar, strip)), right));
   $app.replaceChildren(root);
-  if (!canEdit) toast(project.gathering_id ? 'Your access to this Gathering scrapbook has ended. You can look through it.' : 'A DayCasion plan is needed to edit. You can look through this scrapbook.', 'error');
+  const keptRO = project.gathering_id && (state.home?.gatherings || []).some((g) => g.id === project.gathering_id && lapsedRetained(g, state.home));
+  if (!canEdit) toast(keptRO ? 'Your DayCasion subscription has ended, so this Gathering scrapbook is read-only. Renew in the DayCasion app to edit it again.'
+    : project.gathering_id ? 'Your access to this Gathering scrapbook has ended. You can look through it.' : win?.ended ? win.text : 'A DayCasion plan is needed to edit. You can look through this scrapbook.', 'error');
 
   // ---- zoom and drawing
   const zoomVal = () => (E.zoom === 'fit' ? fitZoom() : E.zoom);
@@ -107,7 +167,11 @@ export async function editorView(projectId, $app) {
     zoomL.textContent = `${Math.round(z * 100)}%`;
     stage.style.width = `${b.outW * PX * z}px`; stage.style.height = `${b.outH * PX * z}px`;
     if (E.editingText) { drawOverlay(); return; } // typing: the page isn't redrawn under the cursor
-    const { html } = renderPage(page(), { index: pageIndex(), asset: ASSET, media: resolver, editing: true });
+    if (E.ded) { // the dedication page: an approximation of the printed page, never editable
+      const node = htmlNode(dedicationHtml(ded)); node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0'; node.dataset.pid = 'ded';
+      pageHolder.replaceChildren(node); drawOverlay(); return;
+    }
+    const { html } = renderPage(page(), { index: printedAt(pageIndex()), asset: ASSET, media: resolver, editing: true });
     const node = htmlNode(html);
     node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0';
     const old = pageHolder.firstElementChild;
@@ -121,16 +185,33 @@ export async function editorView(projectId, $app) {
     const b = box(), K = k(), parts = [];
     if (E.guides) {
       const g = (x, y, w, hh, cls, label) => parts.push(h('div', { class: `sc-guide ${cls}`, style: { left: `${x * K}px`, top: `${y * K}px`, width: `${w * K}px`, height: `${hh * K}px` } }, label ? h('span', {}, label) : null));
-      g(b.bleed.l, b.bleed.t, b.trimW, b.trimH, 'trim', page().kind === 'cover' ? 'Front cover: the area past the dashed line wraps around the board' : 'Trim: the area outside is cut off');
+      const kind = E.ded ? 'page' : page().kind, at = E.ded ? 1 : printedAt(pageIndex());
+      g(b.bleed.l, b.bleed.t, b.trimW, b.trimH, 'trim', kind === 'cover' ? 'Front cover: the area past the dashed line wraps around the board' : 'Trim: the area outside is cut off');
       g(b.bleed.l + b.safe.l, b.bleed.t + b.safe.t, b.trimW - b.safe.l - b.safe.r, b.trimH - b.safe.t - b.safe.b, 'safe', null);
-      if (page().kind === 'page') g(pageIndex() % 2 ? b.bleed.l : b.bleed.l + b.trimW - 18, b.bleed.t, 18, b.trimH, 'gutter', null);
-      if (page().kind === 'cover') g(0, b.bleed.t, b.safe.l, b.trimH, 'gutter', null);
+      // the binding side of the PRINTED page: odd printed pages are right-hand pages (the binding on their left)
+      if (kind === 'page') parts.push(h('div', { class: 'sc-guide gutter', dataset: { testid: 'gutter', side: at % 2 ? 'left' : 'right', printed: String(at) },
+        style: { left: `${(at % 2 ? b.bleed.l : b.bleed.l + b.trimW - 18) * K}px`, top: `${b.bleed.t * K}px`, width: `${18 * K}px`, height: `${b.trimH * K}px` } }));
+      if (kind === 'cover') g(0, b.bleed.t, b.safe.l, b.trimH, 'gutter', null);
     }
+    if (E.ded) { parts.push(h('div', { class: 'sc-ded-lock', dataset: { testid: 'dedication-lock' } }, h('span', {}, `${DEDICATION_LABEL}: it can’t be edited`))); overlay.replaceChildren(...parts); return; }
     // the employer logo prints here on the front cover (shown even with the guides hidden: it covers what's under it)
     if (page().kind === 'cover' && ginfo?.has_logo) {
       const lb = ginfo.logo_box || {}, bw = lb.box_w_pt ?? 144, bh = lb.box_h_pt ?? 44, top = lb.top_pt ?? 36;
       parts.push(h('div', { class: 'sc-guide logo', dataset: { testid: 'logo-zone' }, style: { left: `${(b.bleed.l + (b.trimW - bw) / 2) * k()}px`, top: `${(b.bleed.t + top) * k()}px`,
         width: `${bw * k()}px`, height: `${bh * k()}px` } }, h('span', {}, `${ginfo.employer_name || 'Company'} logo prints here`)));
+    }
+    // text that doesn't fit its box (interior pages: what the print render checks), marked even with the guides hidden
+    E.overflow = new Set();
+    const pnode = pageHolder.firstElementChild;
+    if (page().kind === 'page' && pnode && pnode.dataset.pid === page().id) {
+      for (const tx of pnode.querySelectorAll('[data-tx]')) {
+        const id = tx.closest('[data-id]')?.dataset.id, te = id && els().find((x) => x.id === id);
+        if (!te || !textOverflows(tx, zoomVal())) continue;
+        E.overflow.add(id);
+        const ox = (te.x + te.w / 2 + b.bleed.l) * K, oy = (te.y + te.h / 2 + b.bleed.t) * K;
+        parts.push(h('div', { class: 'sc-overflow', dataset: { testid: 'text-overflow', for: id }, title: 'This text doesn’t fit its box: it will be cut off in the printed book',
+          style: { left: `${ox - (te.w / 2) * K}px`, top: `${oy - (te.h / 2) * K}px`, width: `${te.w * K}px`, height: `${te.h * K}px`, transform: `rotate(${te.r || 0}deg)` } }, h('span', {}, 'Text doesn’t fit')));
+      }
     }
     for (const sg of E.snapLines || []) parts.push(h('div', { class: 'sc-snap', style: sg.v ? { left: `${(sg.v + b.bleed.l) * K}px`, top: 0, height: '100%' } : { top: `${(sg.h + b.bleed.t) * K}px`, left: 0, width: '100%' } }));
     const el = selected();
@@ -156,9 +237,21 @@ export async function editorView(projectId, $app) {
     }
     overlay.replaceChildren(...parts);
   }
+  // why saving is waiting (a page over the limits, a refused save, a photo no longer available): the page is named,
+  // can be opened, and a missing photo can be taken out of its frame; saving resumes by itself after the fix
+  function renderProblem() {
+    const pr = doc.problem;
+    problemBar.hidden = !pr;
+    if (!pr) { problemBar.replaceChildren(); return; }
+    const pageBtns = (pr.pageIds || []).filter((id) => doc.page(id)).map((id) => btn(`Go to ${doc.pageName(id)}`, () => go(id), { kind: 'mini', testid: 'problem-go' }));
+    problemBar.replaceChildren(icon('lock'), h('div', {}, h('strong', {}, 'Not saved yet'), h('p', { dataset: { testid: 'problem-text' } }, pr.message),
+      h('div', { class: 'sc-row wrap' }, pageBtns,
+        pr.kind === 'photo' && pr.missing?.length ? btn(pr.missing.length === 1 ? 'Remove the missing photo (keep the photo frame)' : 'Remove the missing photos (keep the photo frames)',
+          () => { const n = doc.removeMissing(pr.missing); toast(n ? 'The missing photo was removed. Its frame is still on the page.' : 'Saving again…'); renderAll(); }, { kind: 'mini primary', testid: 'problem-remove-photo' }) : null)));
+  }
   function renderStatus() {
     const s = doc.status;
-    status.textContent = { saved: 'All changes saved', unsaved: 'Saving…', saving: 'Saving…', offline: 'Not saved yet: reconnecting…', conflict: 'Changed in another window', error: 'Not saved' }[s] || s;
+    status.textContent = { saved: 'All changes saved', unsaved: 'Saving…', saving: 'Saving…', offline: 'Not saved yet: reconnecting…', conflict: 'Changed in another window', error: 'Not saved', invalid: 'Not saved: a page needs a change' }[s] || s;
     status.className = `sc-status ${s}`;
     undoB.disabled = !doc.undoStack.length || !canEdit; redoB.disabled = !doc.redoStack.length || !canEdit;
     titleB.textContent = doc.title; titleB.disabled = !canEdit;
@@ -168,48 +261,59 @@ export async function editorView(projectId, $app) {
   let stripTimer;
   function renderStrip() {
     const items = doc.pages.map((p, i) => {
-      const t = h('div', { class: `sc-thumb${p.id === E.cur ? ' on' : ''}`, draggable: canEdit && i > 0 ? 'true' : 'false', tabindex: '0', role: 'button',
+      const t = h('div', { class: `sc-thumb${p.id === E.cur ? ' on' : ''}${doc.problem?.pageIds?.includes(p.id) ? ' problem' : ''}`, draggable: canEdit && i > 0 ? 'true' : 'false', tabindex: '0', role: 'button',
         'aria-label': i ? `Page ${i}` : 'Cover', dataset: { pid: p.id, testid: `thumb-${i}` },
         onclick: () => go(p.id), onkeydown: (e) => { if (e.key === 'Enter') go(p.id); },
         ondragstart: (e) => { e.dataTransfer.setData('text/x-scrap-page', p.id); e.dataTransfer.effectAllowed = 'move'; },
         ondragover: (e) => { if (i > 0 && [...e.dataTransfer.types].includes('text/x-scrap-page')) { e.preventDefault(); t.classList.add('drop'); } },
         ondragleave: () => t.classList.remove('drop'),
         ondrop: (e) => { e.preventDefault(); t.classList.remove('drop'); const id = e.dataTransfer.getData('text/x-scrap-page'); if (id && id !== p.id) movePageTo(id, i); } },
-        miniPage(p, 74, thumbResolver, i), h('span', {}, i ? String(i) : 'Cover'));
+        miniPage(p, 74, thumbResolver, printedAt(i)), h('span', {}, i ? String(i) : 'Cover'));
+      if (!E.ded && p.id === E.cur) t.classList.add('on'); else t.classList.remove('on');
       return t;
     });
+    // the dedication page: after the cover, locked (not draggable, no drop target, never moved or deleted)
+    if (ded) items.splice(1, 0, h('div', { class: `sc-thumb sc-thumb-ded${E.ded ? ' on' : ''}`, tabindex: '0', role: 'button', draggable: 'false',
+      'aria-label': `${DEDICATION_LABEL}. It can’t be edited.`, title: `${DEDICATION_LABEL}: it can’t be edited, moved or deleted`, dataset: { testid: 'thumb-ded', locked: 'true' },
+      onclick: () => go('ded'), onkeydown: (e) => { if (e.key === 'Enter') go('ded'); } },
+      dedicationMini(ded, 74), h('span', {}, icon('lock', 11), ' Dedication')));
     strip.replaceChildren(...items);
-    const n = doc.pages.length - 1, printed = Math.max(20, n + (n % 2));
-    stripBar.replaceChildren(h('span', { class: 'sc-muted' }, `${n} page${n === 1 ? '' : 's'}${printed !== n ? ` · prints as ${printed} (blank pages added at the end)` : ''}`),
+    const n = doc.pages.length - 1, all = n + off, printed = Math.max(20, all + (all % 2));
+    stripBar.replaceChildren(h('span', { class: 'sc-muted', dataset: { testid: 'page-count' } }, `${n} page${n === 1 ? '' : 's'}${off ? ' + the dedication page' : ''}${printed !== all ? ` · prints as ${printed} (blank pages added at the end)` : ''}`),
+      cap ? h('span', { class: 'sc-muted sc-small', dataset: { testid: 'page-cap' } }, ` · up to ${cap.editable} of your own${cap.corporate ? ` (it prints ${cap.max} pages with the dedication page)` : ''}`) : '',
       h('div', { class: 'sc-spacer' }),
       btn('Add page', () => addPage(), { ico: 'plus', disabled: !canEdit, testid: 'add-page' }),
-      btn('Duplicate page', () => dupPage(), { ico: 'copy', disabled: !canEdit || page().kind === 'cover', testid: 'dup-page' }),
-      btn('', () => movePage(-1), { ico: 'left', title: 'Move page earlier', disabled: !canEdit || pageIndex() <= 1, testid: 'page-left' }),
-      btn('', () => movePage(1), { ico: 'right', title: 'Move page later', disabled: !canEdit || pageIndex() < 1 || pageIndex() >= doc.pages.length - 1, testid: 'page-right' }),
-      btn('', () => delPage(), { ico: 'trash', title: 'Delete page', disabled: !canEdit || page().kind === 'cover' || doc.pages.length <= 2, testid: 'del-page' }));
+      btn('Duplicate page', () => dupPage(), { ico: 'copy', disabled: !canEdit || E.ded || page().kind === 'cover', testid: 'dup-page' }),
+      btn('', () => movePage(-1), { ico: 'left', title: 'Move page earlier', disabled: !canEdit || E.ded || pageIndex() <= 1, testid: 'page-left' }),
+      btn('', () => movePage(1), { ico: 'right', title: 'Move page later', disabled: !canEdit || E.ded || pageIndex() < 1 || pageIndex() >= doc.pages.length - 1, testid: 'page-right' }),
+      btn('', () => delPage(), { ico: 'trash', title: 'Delete page', disabled: !canEdit || E.ded || page().kind === 'cover' || doc.pages.length <= 2, testid: 'del-page' }));
   }
   function refreshThumb() {
     clearTimeout(stripTimer);
-    stripTimer = setTimeout(() => { const t = strip.querySelector(`[data-pid="${E.cur}"]`); if (t) t.firstElementChild.replaceWith(miniPage(page(), 74, thumbResolver, pageIndex())); }, 350);
+    stripTimer = setTimeout(() => { const t = strip.querySelector(`[data-pid="${E.cur}"]`); if (t) t.firstElementChild.replaceWith(miniPage(page(), 74, thumbResolver, printedAt(pageIndex()))); }, 350);
   }
-  function go(id) { if (E.editingText) endText(); E.cur = id; E.sel = null; E.crop = false; renderAll(); }
+  function go(id) {
+    if (E.editingText) endText();
+    if (id === 'ded') { E.ded = true; E.cur = (doc.pages[1] || doc.pages[0]).id; } else { E.ded = false; E.cur = id; }
+    E.sel = null; E.crop = false; renderAll();
+  }
   function addPage(data = { bg: { color: '#FFFFFF' }, els: [] }) {
     const np = { id: uuid(), kind: 'page', data: structuredClone(data) };
-    const at = Math.max(1, pageIndex() + 1);
-    if (ginfo?.max_pages && doc.pages.length - 1 >= ginfo.max_pages) { toast(`A Gathering scrapbook can have up to ${ginfo.max_pages} pages after the cover.`, 'error'); return; }
+    const at = E.ded ? 1 : Math.max(1, pageIndex() + 1); // on the dedication page: the new page is the member's first
+    if (cap && doc.pages.length - 1 >= cap.editable) { toast(capMessage(cap), 'error'); return; }
     if (doc.pages.length - 1 >= (state.home?.hardcover?.pricing?.max_pages || 300)) { toast('A scrapbook can have up to 300 pages.', 'error'); return; }
     doc.change([np.id], () => { doc.pages.splice(at, 0, np); });
-    E.cur = np.id; E.sel = null; renderAll();
+    E.cur = np.id; E.ded = false; E.sel = null; renderAll();
   }
-  function dupPage() { const p = page(); if (p.kind === 'cover') return; const data = structuredClone(p.data); for (const e of data.els || []) e.id = shortId(); addPage(data); }
+  function dupPage() { const p = page(); if (p.kind === 'cover' || E.ded) return; const data = structuredClone(p.data); for (const e of data.els || []) e.id = shortId(); addPage(data); }
   async function delPage() {
-    const p = page(); if (p.kind === 'cover' || doc.pages.length <= 2) return;
+    const p = page(); if (p.kind === 'cover' || E.ded || doc.pages.length <= 2) return;
     if ((p.data.els || []).length && !(await confirmDialog('Delete this page?', 'The page and everything on it will be removed from the scrapbook. You can undo this.', 'Delete page', { danger: true }))) return;
     const i = pageIndex();
     doc.change([p.id], () => { doc.pages.splice(i, 1); });
     E.cur = doc.pages[Math.min(i, doc.pages.length - 1)].id; E.sel = null; renderAll();
   }
-  function movePage(d) { const i = pageIndex(); const j2 = i + d; if (i < 1 || j2 < 1 || j2 >= doc.pages.length) return; movePageTo(page().id, j2); }
+  function movePage(d) { if (E.ded) return; const i = pageIndex(); const j2 = i + d; if (i < 1 || j2 < 1 || j2 >= doc.pages.length) return; movePageTo(page().id, j2); }
   function movePageTo(id, to) {
     const from = doc.pages.findIndex((p) => p.id === id); if (from < 1 || to < 1) return;
     doc.change([], () => { const [p] = doc.pages.splice(from, 1); doc.pages.splice(to, 0, p); });
@@ -217,9 +321,10 @@ export async function editorView(projectId, $app) {
   }
 
   // ---- element changes
-  function edit(fn, key = null) { if (!canEdit) return; const id = page().id; doc.change([id], fn, { key }); }
+  function edit(fn, key = null) { if (!canEdit) return; if (E.ded) { dedLocked(); return; } const id = page().id; doc.change([id], fn, { key }); }
   function addEl(el, at = null) {
     if (!canEdit) return;
+    if (E.ded) { dedLocked(); return; }
     if ((page().data.els || []).length >= 150) { toast('A page can hold up to 150 items. Add another page.', 'error'); return; }
     const b = box(), c = at || { x: b.trimW / 2, y: b.trimH / 2 };
     el.id = shortId(); el.x = r2(clamp(c.x - el.w / 2, -b.bleed.l, b.trimW - el.w / 2)); el.y = r2(clamp(c.y - el.h / 2, -b.bleed.t, b.trimH - el.h / 2)); el.r = el.r || 0;
@@ -313,12 +418,21 @@ export async function editorView(projectId, $app) {
   });
   stageWrap.addEventListener('wheel', (ev) => {
     const el = selected();
-    if (E.crop && el?.t === 'photo') { ev.preventDefault(); const s = clamp((el.crop?.s || 1) * (ev.deltaY < 0 ? 1.06 : 1 / 1.06), 1, 8); setProp('crop', { ...(el.crop || {}), s: r2(s) }, `${el.id}:zoom`); renderProps(); }
+    if (E.crop && el?.t === 'photo') { ev.preventDefault(); const s = clamp((el.crop?.s || 1) * (ev.deltaY < 0 ? 1.06 : 1 / 1.06), 1, CROP_MAX); setProp('crop', { ...(el.crop || {}), s: r2(s) }, `${el.id}:zoom`); renderProps(); }
     else if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); setZoom(zoomVal() * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)); }
   }, { passive: false });
   // drop photos, stickers, text from the panels onto the page (or onto a photo spot to fill it)
-  stageWrap.addEventListener('dragover', (ev) => { if ([...ev.dataTransfer.types].includes('text/x-scrap')) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; } });
+  // photo files dragged from the computer: uploaded (like Upload photos) and placed where they were dropped
+  stageWrap.addEventListener('dragover', (ev) => { const ty = [...ev.dataTransfer.types];
+    if (ty.includes('text/x-scrap') || ty.includes('Files')) { ev.preventDefault(); ev.scZone = true; ev.dataTransfer.dropEffect = canEdit ? 'copy' : 'none'; } });
   stageWrap.addEventListener('drop', (ev) => {
+    if (ev.dataTransfer.files?.length && ![...ev.dataTransfer.types].includes('text/x-scrap')) {
+      ev.preventDefault(); ev.scZone = true;
+      if (!canEdit) { toast('This scrapbook can’t be changed now, so photos can’t be added to it.', 'error'); return; }
+      const at = toPage(ev);
+      lib.addFiles([...ev.dataTransfer.files], { placed: (item, i) => placeItem(item, { x: at.x + i * 18, y: at.y + i * 18 }) });
+      return;
+    }
     const raw = ev.dataTransfer.getData('text/x-scrap'); if (!raw) return; ev.preventDefault();
     const item = JSON.parse(raw), at = toPage(ev), target = hit(ev), tEl = target && els().find((e) => e.id === target);
     if (item.kind === 'photo' && tEl?.t === 'photo') { fillPhoto(tEl.id, item); return; }
@@ -360,6 +474,7 @@ export async function editorView(projectId, $app) {
     }
   }
   function fillPhoto(id, item) {
+    if (E.ded) { dedLocked(); return; }
     const k2 = `${item.src.k}:${item.src.id}`; registerMedia(k2, item.media);
     edit(() => { const e = els().find((x) => x.id === id); e.src = item.src; e.ar = r2(item.ar || media.get(k2)?.ar || 1.5); e.crop = { s: 1, cx: 0.5, cy: 0.5 }; });
     E.sel = id; ensureMedia([k2]); renderAll();
@@ -370,7 +485,7 @@ export async function editorView(projectId, $app) {
   let tab = 'photos';
   const tabBar = h('nav', { class: 'sc-tabs', role: 'tablist' }), panel = h('div', { class: 'sc-panel' });
   left.append(tabBar, panel);
-  const lib = libraryPanel({ canEdit, onPick: (item) => placeItem(item), registerMedia, onUploadsChanged: () => {}, projectId: project.id, uploadsOnly });
+  const lib = libraryPanel({ canEdit, onPick: (item) => placeItem(item), registerMedia, onUploadsChanged: () => {}, projectId: project.id, uploadsOnly, standalone });
   function renderLeft() {
     tabBar.replaceChildren(...TABS.map(([id, label, ic]) => h('button', { type: 'button', role: 'tab', class: `sc-tab${tab === id ? ' on' : ''}`, 'aria-selected': tab === id ? 'true' : 'false',
       dataset: { testid: `tab-${id}` }, onclick: () => { tab = id; renderLeft(); } }, icon(ic, 20), h('span', {}, label))));
@@ -469,6 +584,15 @@ export async function editorView(projectId, $app) {
     [el.x, el.y, el.w, el.h].forEach((v, i) => { if (document.activeElement !== ins[i]) ins[i].value = r2(v / 72); }); if (document.activeElement !== ins[4]) ins[4].value = r2(el.r || 0); }
   function renderProps() {
     const el = selected();
+    if (E.ded) {
+      geo = null;
+      right.replaceChildren(h('div', { class: 'sc-pane', dataset: { testid: 'dedication-props' } }, h('h3', {}, DEDICATION_LABEL),
+        h('p', { class: 'sc-small' }, `${ded.company_name || 'Your company'} adds this page to your book: it is printed as the first page after the cover. It can’t be edited, moved or deleted.`),
+        h('p', { class: 'sc-small', dataset: { testid: 'dedication-company-sets' } }, COMPANY_SETS),
+        h('p', { class: 'sc-small sc-muted' }, `It counts toward the ${cap ? cap.max : 50}-page limit, so you can make up to ${cap ? cap.editable : 49} pages of your own. What you see here is an approximation: the preview shows the page exactly as it prints.`),
+        h('p', { class: 'sc-small sc-muted' }, 'Because it is page 1, your own first page is printed on the left-hand side of the first spread.')));
+      return;
+    }
     if (!el) {
       geo = null;
       right.replaceChildren(h('div', { class: 'sc-pane' }, h('h3', {}, page().kind === 'cover' ? 'Front cover' : `Page ${pageIndex()}`),
@@ -492,7 +616,7 @@ export async function editorView(projectId, $app) {
       specific = h('div', { class: 'sc-group' },
         el.src ? h('div', { class: 'sc-row' }, btn(E.crop ? 'Done cropping' : 'Crop and zoom', () => { E.crop = !E.crop; drawOverlay(); renderProps(); }, { ico: 'crop', kind: E.crop ? 'primary' : '', testid: 'crop', disabled: !canEdit }),
           btn('Reset', () => setProp('crop', { s: 1, cx: 0.5, cy: 0.5 }), { disabled: !canEdit })) : h('p', { class: 'sc-muted sc-small' }, 'Empty photo spot: drag a photo from Photos onto it, or click a photo there.'),
-        el.src ? slider('Zoom', el.crop?.s || 1, 1, 5, 0.05, (v) => setProp('crop', { ...(el.crop || { cx: 0.5, cy: 0.5 }), s: v }, `${el.id}:zoom`)) : null,
+        el.src ? slider('Zoom', el.crop?.s || 1, 1, CROP_MAX, 0.05, (v) => setProp('crop', { ...(el.crop || { cx: 0.5, cy: 0.5 }), s: v }, `${el.id}:zoom`)) : null,
         h('p', { class: 'sc-label' }, 'Frame'), h('div', { class: 'sc-frames' }, FRAMES.map((f) => h('button', { type: 'button', class: `sc-chip${(el.frame || 'none') === f.key ? ' on' : ''}`, dataset: { testid: `frame-${f.key}` }, disabled: !canEdit, onclick: () => { setProp('frame', f.key); renderProps(); } }, f.label))),
         !['none', 'circle', 'heart'].includes(el.frame || 'none') ? h('div', {}, h('p', { class: 'sc-label' }, 'Frame colour'), swatches(el.fc || null, (c) => { setProp('fc', c || undefined, `${el.id}:fc`); renderProps(); })) : null,
         slider('Border', el.bw || 0, 0, 30, 1, (v) => setProp('bw', v, `${el.id}:bw`)), h('p', { class: 'sc-label' }, 'Border colour'), swatches(el.bc || '#FFFFFF', (c) => { setProp('bc', c, `${el.id}:bc`); renderProps(); }, { testid: 'border-colors' }),
@@ -502,6 +626,7 @@ export async function editorView(projectId, $app) {
       const ta = h('textarea', { rows: 4, maxlength: 4000, 'aria-label': 'Text', dataset: { testid: 'prop-text' }, disabled: !canEdit, oninput: (e) => setProp('text', e.target.value, `${el.id}:text`) }); ta.value = el.text || '';
       const f = fontOf(el.font);
       specific = h('div', { class: 'sc-group' }, ta,
+        E.overflow?.has(el.id) ? h('p', { class: 'sc-prop-warn', role: 'note', dataset: { testid: 'prop-overflow' } }, 'This text doesn’t fit its box and would be cut off in the printed book. Make the box bigger or the text smaller.') : null,
         h('label', { class: 'sc-field' }, h('span', {}, 'Font'), h('select', { 'aria-label': 'Font', dataset: { testid: 'prop-font' }, disabled: !canEdit, onchange: (e) => { setProp('font', e.target.value); renderProps(); } },
           [...new Set(FONTS.map((x) => x.group))].map((g) => h('optgroup', { label: g }, FONTS.filter((x) => x.group === g).map((x) => h('option', { value: x.key, selected: x.key === f.key }, x.label)))))),
         h('div', { class: 'sc-row' }, num('Size', el.size || 18, (v) => setProp('size', clamp(Math.round(v), 4, 400)), { unit: 'pt', step: 1, testid: 'prop-size' }),
@@ -540,13 +665,21 @@ export async function editorView(projectId, $app) {
     if ((ev.key === 'Delete' || ev.key === 'Backspace') && el) { ev.preventDefault(); removeSel(); return; }
     if (ev.key === 'Escape') { E.sel = null; E.crop = false; renderAll(); return; }
     if (ev.key === 'Enter' && el?.t === 'text') { ev.preventDefault(); startText(el); return; }
-    if (ev.key === 'PageDown' || ev.key === 'PageUp') { const i = pageIndex() + (ev.key === 'PageDown' ? 1 : -1); if (doc.pages[i]) go(doc.pages[i].id); ev.preventDefault(); return; }
+    if (ev.key === 'PageDown' || ev.key === 'PageUp') {
+      const down = ev.key === 'PageDown'; ev.preventDefault();
+      if (ded && E.ded) { go(down ? (doc.pages[1] || doc.pages[0]).id : doc.pages[0].id); return; }
+      if (ded && ((down && pageIndex() === 0) || (!down && pageIndex() === 1))) { go('ded'); return; }
+      const i = pageIndex() + (down ? 1 : -1); if (doc.pages[i]) go(doc.pages[i].id); return;
+    }
     if (ev.key === ']' && el) { layer(mod ? 'front' : 'up'); return; } if (ev.key === '[' && el) { layer(mod ? 'back' : 'down'); return; }
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
     if (d && el && canEdit) { ev.preventDefault(); const st = ev.shiftKey ? 10 : 1; edit(() => { const e = els().find((x) => x.id === el.id); e.x = r2(e.x + d[0] * st); e.y = r2(e.y + d[1] * st); }, `${el.id}:nudge`); }
   };
   document.addEventListener('keydown', onKey);
   new ResizeObserver(() => { if (E.zoom === 'fit' && document.body.contains(stageWrap)) renderStage(); }).observe(stageWrap); // fit follows the window and panels
+  // fonts arriving change the text's size: the "doesn't fit" marks are measured again
+  const onFonts = () => { if (document.body.contains(stageWrap)) drawOverlay(); else document.fonts?.removeEventListener?.('loadingdone', onFonts); };
+  document.fonts?.addEventListener?.('loadingdone', onFonts); document.fonts?.ready?.then(onFonts);
   const unload = (e) => { if (doc.isDirty()) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', unload);
   window.__scLeave = async () => {
@@ -555,7 +688,7 @@ export async function editorView(projectId, $app) {
     if (await confirmDialog('Leave without saving?', 'Your latest changes haven’t reached DayCasion yet (they are kept on this computer and offered back when you open this scrapbook again).', 'Leave', { danger: true })) { cleanup(); return true; }
     return false;
   };
-  function cleanup() { window.removeEventListener('beforeunload', unload); document.removeEventListener('keydown', onKey); window.__scLeave = null; }
+  function cleanup() { window.removeEventListener('beforeunload', unload); document.removeEventListener('keydown', onKey); document.fonts?.removeEventListener?.('loadingdone', onFonts); window.__scLeave = null; doc.dispose(); if (window.__scDoc === doc) window.__scDoc = null; }
   window.__scDoc = doc; // tests and debugging
 
   // ---- everything
@@ -570,8 +703,32 @@ export async function editorView(projectId, $app) {
   const j = Doc.journal(projectId);
   if (j && canEdit) {
     if (j.revision === project.revision) { doc.recover(j); toast('Changes that hadn’t been saved were restored.'); }
-    else if (await confirmDialog('Restore unsaved changes?', `This computer has changes to this scrapbook from ${new Date(j.at).toLocaleString()} that weren’t saved. Restore them on top of the saved version?`, 'Restore changes')) doc.recover(j);
+    else if (await chooseVersion(j)) { doc.recover(j); toast('The unsaved changes from this computer were put back. Saving…'); }
     else Doc.dropJournal(projectId);
     renderAll();
+  }
+  /** Another device (or window) saved this scrapbook after this computer's unsaved changes: never overwritten by
+   *  itself. Shows the pages that differ and when each was changed; keeping the newer saved version is the default. */
+  async function chooseVersion(jr) {
+    const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'earlier');
+    const server = new Map(project.pages.map((p, i) => [p.id, { ...p, i }]));
+    const rows = [];
+    for (const [id, v] of Object.entries(jr.pages || {})) {
+      const sp = server.get(id), i = (jr.order || []).indexOf(id);
+      if (sp && JSON.stringify(sp.data) === JSON.stringify(v.data)) continue;
+      const name = (sp ? sp.i : i) === 0 ? 'Cover' : `Page ${sp ? sp.i : i}`;
+      rows.push(h('li', { dataset: { testid: 'conflict-page' } }, h('strong', {}, name), `: changed on this computer ${when(jr.changed?.[id] || jr.at)}`,
+        sp ? `; the other version was saved ${when(project.updated_at)}` : '; not in the other version (added here, or deleted on the other device)'));
+    }
+    const sOrder = project.pages.map((p) => p.id).filter((id) => (jr.order || []).includes(id)).join(), jOrder = (jr.order || []).filter((id) => server.has(id)).join();
+    if (sOrder !== jOrder) rows.push(h('li', {}, h('strong', {}, 'Page order'), `: changed on this computer ${when(jr.at)}`));
+    if (jr.title && jr.title !== project.title) rows.push(h('li', {}, h('strong', {}, 'Name'), `: “${jr.title}” on this computer, “${project.title}” in the other version`));
+    if (!rows.length) return false; // nothing differs: the newer version already has these changes
+    return dialog((close) => h('div', { class: 'sc-dlg', dataset: { testid: 'restore-choice' } }, h('h2', {}, 'Which version do you want to keep?'),
+      h('p', {}, `This scrapbook was saved on another device or in another window (${when(project.updated_at)}) after changes were made here that weren’t saved yet. Nothing has been overwritten.`),
+      h('ul', { class: 'sc-conflict-list' }, rows),
+      h('div', { class: 'sc-dlg-col' },
+        Object.assign(btn('Keep the newer version from the other device (discard these unsaved changes)', () => close(false), { kind: 'primary wide', testid: 'restore-keep-newer' }), { autofocus: true }),
+        btn('Replace with the unsaved changes from this computer', () => close(true), { kind: 'wide', testid: 'restore-replace' }))), { label: 'Choose which version to keep' }).then((v) => v === true);
   }
 }

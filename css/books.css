@@ -376,3 +376,109 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 .dlg.gmodal .inner p { margin: 0; }
 .dlg.gmodal .actions { justify-content: flex-end; margin-top: 4px; }
 .dlg.gmodal input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+/* Gatherings administration (Section 3): locked settings, invoices (bill-to, card links), attendee removal */
+.gform .lockmsg, .lockmsg { display: block; margin: -4px 0 8px; padding: 4px 8px; border-radius: 6px; background: var(--note); border: 1px solid var(--note-line); }
+.gform select:disabled, .gform input:disabled { opacity: .65; cursor: not-allowed; }
+.gform input[type=email], .dlg.gmodal textarea, .pofilters select { width: 100%; box-sizing: border-box; font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.gtable td.gacts { white-space: normal; min-width: 200px; }
+.gtable td.gacts .btn { margin: 0 6px 6px 0; }
+.gtable td.gacts .small { white-space: normal; max-width: 260px; margin: 0 0 6px; }
+.gtable tr.gremoved td { color: var(--muted); }
+/* staff: every physical book order */
+.pofilters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; margin: 8px 0 4px; }
+@media (max-width: 760px) { .pofilters { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .pofilters { grid-template-columns: 1fr; } }
+.potable td { vertical-align: top; }
+.potable td .small { white-space: normal; max-width: 280px; }
+.potable tr:focus { outline: 3px solid var(--focus); outline-offset: -3px; }
+.gform .grow4i { display: grid; grid-template-columns: 1fr 1.3fr 1.5fr .7fr; gap: 0 14px; }
+.gform .grow4 { display: grid; grid-template-columns: 2fr 1.2fr .6fr .8fr; gap: 0 14px; }
+@media (max-width: 760px) { .gform .grow4i, .gform .grow4 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .gform .grow4i, .gform .grow4 { grid-template-columns: 1fr; } }
+.gform .gaddr { margin: 0 0 8px; } .gform .gaddr summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+/* printed-book claims (claims.js: the customer, phone first; staffclaims.js: staff) */
+.claims-line { margin: 18px 0 0; }
+.claim-form h2 { font-size: 18px; margin: 0 0 8px; color: var(--heading); }
+.claim-form h2 label { margin: 0; font-weight: inherit; }
+.claim-step { margin: 0 0 22px; min-width: 0; }
+.claim-kinds { display: grid; gap: 10px; }
+.claim-kind { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-weight: 500; }
+.claim-kind:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--note); }
+.claim-kind.off { cursor: default; opacity: .8; }
+.claim-kind input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.claim-kind > span { display: grid; gap: 2px; min-width: 0; }
+.claim-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.claim-add { cursor: pointer; }
+.claim-add.disabled { opacity: .55; pointer-events: none; }
+.claim-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.claim-photo { display: grid; gap: 2px; min-width: 0; }
+.claim-ph { aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--desk); display: flex; align-items: center; justify-content: center; }
+.claim-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.claim-ph-type { font-weight: 700; font-size: 13px; color: var(--muted); }
+.claim-photo p { margin: 0; overflow-wrap: anywhere; }
+.claim-ph-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.claim-ph-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.claim-ph-act .textlink { font-size: 14px; padding: 4px 0; }
+.claim-bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.claim-bar span { display: block; height: 100%; background: var(--accent); transition: width .15s; }
+.claim-photo.s-failed .claim-ph { outline: 2px solid var(--err); }
+.claim-track p { margin: 2px 0; } .claim-tnum { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.claim-card { border-top: 1px solid var(--line); padding: 14px 0 4px; }
+.claim-card:first-of-type { border-top: 0; padding-top: 4px; }
+.claim-card h3 { margin: 0; font-size: 16px; color: var(--heading); }
+.claim-card p { margin: 6px 0; overflow-wrap: anywhere; }
+.claim-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.claim-st { display: inline-block; font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 2px 10px; background: var(--chip); color: var(--chip-text); }
+.claim-st.st-approved, .claim-st.st-resolved { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.claim-st.st-denied { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+.claim-desc summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.claim-desc p { white-space: pre-wrap; }
+.claim-books { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; }
+.claim-book { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
+.claim-book:first-child { border-top: 0; }
+.claim-book > div { min-width: 0; overflow-wrap: anywhere; }
+.cl-photos { display: flex; flex-wrap: wrap; gap: 12px; }
+.cl-photo-wrap { display: grid; gap: 4px; width: 168px; }
+.cl-photo { appearance: none; border: 1px solid var(--line); border-radius: 10px; padding: 0; width: 168px; height: 168px; overflow: hidden; background: var(--desk); cursor: zoom-in; display: flex; align-items: center; justify-content: center; }
+.cl-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cl-nopreview { font-size: 13px; padding: 8px; color: var(--muted); }
+.cl-big { display: block; max-width: 100%; max-height: 70dvh; margin: 0 auto; border-radius: 8px; }
+.cl-terms { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.dlg.gmodal input[type=number] { width: 120px; }
+/* Round 4 staff Gatherings: Corporate Gifting badge, deposit plans, the dedication page preview */
+.stag.gift { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--heading, var(--text)); margin-left: 8px; vertical-align: middle; }
+.rtitle .stag { margin-left: 8px; }
+.stag.plan { background: var(--note); color: var(--text); border: 1px solid var(--note-line); }
+.stag.nonref { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 35%, transparent); }
+.gtable tr.gplanpart td { background: color-mix(in srgb, var(--note) 55%, transparent); }
+.gtable tr.gplanpart td:first-child { padding-left: 18px; }
+.gtable tr.gplanhead td, .gtable tr.gplanpart td { border-bottom-style: dashed; }
+.gtable td .small[data-testid=g-inv-plan] { white-space: normal; max-width: 220px; margin-top: 4px; }
+.gtable td.gwrap { white-space: normal; min-width: 160px; }
+.gded { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+.gded-notes { flex: 1 1 260px; min-width: 0; }
+.gded-notes p { margin: 0 0 8px; }
+/* 8 x 10 in page (576 x 720 pt) at 300 px wide: --gded-pt is one point */
+.gded-page { --gded-pt: calc(300px / 576); width: 300px; max-width: 100%; aspect-ratio: 8 / 10; background: #FFFFFF; color: #1B1B1B; border: 1px solid var(--line);
+  border-radius: 4px; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); position: relative; overflow: hidden; flex: 0 0 auto; }
+.gded-inner { position: absolute; inset: calc(36 * var(--gded-pt)) calc(36 * var(--gded-pt)) calc(36 * var(--gded-pt)) calc(54 * var(--gded-pt));
+  padding: 0 calc(36 * var(--gded-pt)) calc(72 * var(--gded-pt)); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+.gded-logo { width: calc(216 * var(--gded-pt)); height: calc(96 * var(--gded-pt)); margin: 0 auto calc(34 * var(--gded-pt)); display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.gded-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.gded-logo .small { color: #6B6B6B; }
+.gded-company { font-family: 'Libre Baskerville', Baskerville, Georgia, serif; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: #1B1B1B; max-width: 100%; overflow-wrap: anywhere; }
+.gded-rule { width: calc(44 * var(--gded-pt)); border-top: 1px solid #8C8C8C; margin: calc(20 * var(--gded-pt)) auto calc(18 * var(--gded-pt)); }
+.gded-title { font-family: Lora, Georgia, serif; font-style: italic; font-size: calc(19 * var(--gded-pt)); line-height: 1.35; color: #2A2A2A; max-width: 100%; overflow-wrap: anywhere; }
+.gded-date { font-family: 'DM Sans', system-ui, sans-serif; font-size: calc(10 * var(--gded-pt)); line-height: 1.5; letter-spacing: .16em; text-transform: uppercase; color: #4A4A4A;
+  margin-top: calc(12 * var(--gded-pt)); max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .gded-page { width: 100%; --gded-pt: calc((100vw - 64px) / 576); } }
+/* Round 5 (staff): the dedication message (as the book engine prints it: Lora italic, 13 pt stepping down to 11 pt,
+   line breaks kept, a 380 pt wide box), the "company name missing" state, gift credits, small row buttons */
+.gded-message { font-family: Lora, Georgia, serif; font-style: italic; line-height: 1.5; color: #3A3A3A; width: calc(380 * var(--gded-pt)); max-width: 100%;
+  max-height: calc(117 * var(--gded-pt)); overflow: hidden; margin-top: calc(26 * var(--gded-pt)); white-space: pre-line; overflow-wrap: anywhere; flex: none; }
+.gded-page.gded-missing { background: repeating-linear-gradient(135deg, #FFFFFF 0 12px, #F6F1E7 12px 24px); }
+.gded-missing-note { font-family: 'DM Sans', system-ui, sans-serif; font-size: 14px; font-weight: 700; color: #8A4B00; border: 1px dashed #C99A5B; border-radius: 6px; padding: 8px 12px; background: #FFFFFF; }
+.gcredits { margin: 12px 0 16px; }
+.gcredits h3 { margin: 0 0 6px; }
+.gcredits dd strong { font-variant-numeric: tabular-nums; }
+.btn.gsmall { padding: 2px 10px; font-size: 13px; min-height: 0; }

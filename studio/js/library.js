@@ -2,9 +2,16 @@
 // words), their photos, titles, stories and dates; and photos uploaded just for scrapbooks (no memory is made).
 // Memories are only read: a scrapbook points at their photos and copies their words. A non-subscriber's Gathering
 // scrapbook uses uploaded photos only (uploadsOnly); uploads name the scrapbook they're for (Gathering limits).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=1d21e83b3a';
-import { rpc, signed, linkOf, upload, removeFiles } from './api.js?v=1d21e83b3a';
+// Uploads go through the same steps as the Add photos page (upload.js: the original unchanged, SHA-256 dedupe, HEIC/HEIF/
+// AVIF accepted). The library shows each upload's display copy and thumbnail (the original is kept for printing), and
+// uploads still being prepared on the server ("Preparing…") or that couldn't be prepared (with the reason).
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=ef85f76d9d';
+import { rpc, signed, linkOf, removeFiles } from './api.js?v=ef85f76d9d';
+import { UPLOAD_TYPES, ACCEPT, TYPES_TEXT, fileType, sha256Hex, decodeImage, sendPhoto, statusPoller } from './upload.js?v=ef85f76d9d';
+import { allowanceInfo } from './standalone.js?v=ef85f76d9d';
 
+/** The photo files the Studio uploads (the upload button, and files dropped on the page or the photo library). */
+export const IMAGE_TYPES = Object.keys(UPLOAD_TYPES);
 const fmtMemDate = (d, p) => {
   if (!d) return '';
   const dt = new Date(`${d}T12:00:00`);
@@ -13,8 +20,14 @@ const fmtMemDate = (d, p) => {
   return dt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 };
 
-export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null, uploadsOnly = false }) {
-  const S = { sub: uploadsOnly ? 'uploads' : 'memories', profiles: null, years: [], selProfiles: new Set(), year: '', q: '', items: [], total: 0, loading: false, uploads: null };
+export const UNUSED_TEXT = 'Without a DayCasion subscription, photos you upload but don’t add to a scrapbook are kept for 30 days from upload, then removed automatically. Photos in your scrapbook, an approved book or an order are never removed. You can upload a photo again while your scrapbook can still be edited.';
+export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null, uploadsOnly = false, standalone = false }) {
+  // standalone ScrapCasion (no subscription): the allowance (dc_scrap_home(true).standalone), read again after uploads
+  let allow = null;
+  const loadAllowance = async () => { if (!standalone) return; try { allow = allowanceInfo(await rpc('dc_scrap_home', { p_include_events: true })); } catch (e) { /* the server still checks */ } };
+  const S = { sub: uploadsOnly ? 'uploads' : 'memories', profiles: null, years: [], selProfiles: new Set(), year: '', q: '', items: [], total: 0, loading: false, uploads: null, pending: [] };
+  // uploads the server is still preparing: checked until ready (then the library reloads) or failed
+  const poller = statusPoller(() => { if (node.isConnected) loadUploads(); else poller.stop(); });
   const node = h('div', { class: 'sc-pane sc-library' });
   const drag = (item) => ({ draggable: 'true', ondragstart: (e) => { e.dataTransfer.setData('text/x-scrap', JSON.stringify(item)); e.dataTransfer.effectAllowed = 'copy'; } });
   const photoItem = (k, id, info, ar) => ({ kind: 'photo', src: { k, id }, media: info, ar });
@@ -34,26 +47,47 @@ export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null,
     } catch (e) { toast(e.message, 'error'); }
     S.loading = false; render();
   }
+  /** Uploads not ready yet (made here, on a phone or on another computer): being prepared, or couldn't be prepared
+   *  (dc_scrap_uploads_pending: the member's own, newest 100, hidden like dc_scrap_uploads when a Gathering is locked). */
+  async function loadPending() {
+    const rows = await rpc('dc_scrap_uploads_pending');
+    S.pending = Array.isArray(rows) ? rows : [];
+    for (const x of S.pending) if (x.status === 'processing') poller.add(x.id);
+  }
   async function loadUploads() {
-    try { S.uploads = await rpc('dc_scrap_uploads'); await signed('scrapcasion', S.uploads.map((u) => u.thumb));
+    try { await loadAllowance(); S.uploads = await rpc('dc_scrap_uploads'); await loadPending().catch((e) => { if (e.message === 'signed-out') throw e; S.pending = []; });
+      await signed('scrapcasion', S.uploads.map((u) => u.thumb));
       for (const u of S.uploads) registerMedia(`u:${u.id}`, { bucket: 'scrapcasion', path: u.path, thumb: u.thumb, ar: u.width / u.height }); }
     catch (e) { S.uploads = []; toast(e.message, 'error'); }
     render();
   }
-  async function addFiles(files) {
-    for (const f of files) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { toast(`${f.name}: use a JPEG, PNG or WebP photo.`, 'error'); continue; }
+  /** Uploads photo files (the same checks for the button and for dropped files); placed(item, i) puts each uploaded
+   *  photo on the page (files dropped on the page). */
+  async function addFiles(files, { placed = null } = {}) {
+    if (!canEdit) { toast('This scrapbook can’t be changed now, so photos can’t be added.', 'error'); return; }
+    if (allow && !allow.ok) { toast(allow.text, 'error'); return; }
+    const typed = await Promise.all(files.map((f) => fileType(f)));
+    if (files.length && !typed.some((t) => t.mime)) { toast(files.length === 1 ? `${files[0].name || 'This file'} isn’t a photo ScrapCasion can use. Use a ${TYPES_TEXT} photo.` : `These files aren’t photos ScrapCasion can use. Use ${TYPES_TEXT} photos.`, 'error'); return; }
+    if (S.sub !== 'uploads') { S.sub = 'uploads'; render(); }
+    let n = 0;
+    for (const [i, f] of files.entries()) {
+      const mime = typed[i].mime;
+      if (!mime) { toast(`${f.name}: use a ${TYPES_TEXT} photo.`, 'error'); continue; }
+      let url = null;
       try {
-        const bmp = await createImageBitmap(f); const w = bmp.width, hgt = bmp.height;
-        const k = Math.min(1, 480 / Math.max(w, hgt)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(hgt * k);
-        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
-        const thumb = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82));
-        const b = await rpc('dc_scrap_upload_begin', { p_mime: f.type, p_bytes: f.size, p_file_name: f.name, ...(projectId ? { p_project_id: projectId } : {}) });
-        await upload('scrapcasion', b.path, f, f.type);
-        await upload('scrapcasion', b.thumb_path, thumb, 'image/jpeg');
-        await rpc('dc_scrap_upload_complete', { p_upload_id: b.id, p_width: w, p_height: hgt });
+        url = URL.createObjectURL(f);
+        const img = await decodeImage(url);
+        const r = await sendPhoto({ file: f, mime, sha: await sha256Hex(f), projectId, img });
+        if (r.duplicate) { toast(`${f.name} is already in your uploaded photos`); continue; }
+        if (r.status === 'processing') { toast(`${f.name} uploaded: it’s being prepared and appears here in a moment`); poller.add(r.id); continue; }
         toast(`${f.name} uploaded`);
+        if (placed && img) {
+          const ar = img.naturalWidth / img.naturalHeight, info = { bucket: 'scrapcasion', path: r.path, thumb: r.thumb, ar };
+          registerMedia(`u:${r.id}`, info); placed(photoItem('u', r.id, info, ar), n);
+        }
+        n++;
       } catch (e) { toast(`${f.name}: ${e.message}`, 'error'); }
+      finally { if (url) URL.revokeObjectURL(url); }
     }
     loadUploads();
   }
@@ -98,10 +132,21 @@ export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null,
         h('div', { class: 'sc-mem-list' }, S.items.map(memoryCard)),
         S.items.length < S.total ? btn('Show more', () => search(true), { kind: 'wide', disabled: S.loading }) : null);
     } else {
-      const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, dataset: { testid: 'upload-input' }, onchange: (e) => { addFiles([...e.target.files]); e.target.value = ''; } });
-      body = h('div', {}, h('p', { class: 'sc-muted sc-small' }, 'Photos you upload here are only for your scrapbooks: no DayCasion memory is made. JPEG, PNG or WebP, up to 30 MB each.'),
-        file, btn('Upload photos', () => file.click(), { kind: 'primary wide', ico: 'upload', disabled: !canEdit, testid: 'upload' }),
-        S.uploads == null ? h('p', { class: 'sc-muted' }, 'Loading…') : !S.uploads.length ? h('p', { class: 'sc-muted' }, 'No uploaded photos yet.') :
+      const file = h('input', { type: 'file', accept: ACCEPT, multiple: true, hidden: true, dataset: { testid: 'upload-input' }, onchange: (e) => { addFiles([...e.target.files]); e.target.value = ''; } });
+      body = h('div', {}, h('p', { class: 'sc-muted sc-small' }, `Photos you upload here are only for your scrapbooks: no DayCasion memory is made. ${TYPES_TEXT}, up to 30 MB each. You can also drag photo files from your computer onto this panel or onto the page.`),
+        allow ? h('p', { class: `sc-small ${allow.ok ? 'sc-muted' : 'sc-error'}`, dataset: { testid: 'lib-allowance' } }, allow.text) : null,
+        // Round 7: without a subscription (Gathering attendees, standalone ScrapCasion) photos never added to a scrapbook
+        // are kept 30 days from upload, then removed automatically (scrapcasion.unused_photos; photos on a page, in an
+        // approved book or an order are never removed)
+        uploadsOnly ? h('p', { class: 'sc-muted sc-small', dataset: { testid: 'lib-unused-note' } }, UNUSED_TEXT) : null,
+        file, btn('Upload photos', () => file.click(), { kind: 'primary wide', ico: 'upload', disabled: !canEdit || (allow && !allow.ok), testid: 'upload' }),
+        h('p', { class: 'sc-muted sc-small sc-phone-hint', dataset: { testid: 'upload-phone-hint' } }, h('strong', {}, 'Upload from your phone: '),
+          'open books.daycasion.com/studio on your phone, sign in and choose “Add photos”. They appear here when they’re ready.'),
+        S.pending.length ? h('div', { class: 'sc-upload-grid sc-upload-pending', 'aria-label': 'Photos not ready yet' }, S.pending.map((u) => u.status === 'processing'
+          ? h('div', { class: 'sc-upload sc-upload-wait', dataset: { testid: 'upload-processing' }, role: 'status', title: u.file_name || 'Uploaded photo' }, h('span', { class: 'sc-spinner', 'aria-hidden': 'true' }), h('span', { class: 'sc-small' }, 'Preparing…'))
+          : h('div', { class: 'sc-upload sc-upload-failed', dataset: { testid: 'upload-failed' }, title: u.error || '' }, icon('x', 18), h('span', { class: 'sc-small' }, u.error || 'This photo couldn’t be prepared.'),
+              canEdit ? h('button', { type: 'button', class: 'sc-x', title: 'Delete photo', 'aria-label': 'Delete this photo that couldn’t be prepared', onclick: () => delUpload(u) }, icon('x', 14)) : null))) : null,
+        S.uploads == null ? h('p', { class: 'sc-muted' }, 'Loading…') : !S.uploads.length ? h('p', { class: 'sc-muted' }, S.pending.length ? 'No other uploaded photos yet.' : 'No uploaded photos yet.') :
           h('div', { class: 'sc-upload-grid' }, S.uploads.map((u) => {
             const item = photoItem('u', u.id, { bucket: 'scrapcasion', path: u.path, thumb: u.thumb, ar: u.width / u.height }, u.width / u.height);
             return h('div', { class: 'sc-upload' }, h('button', { type: 'button', class: 'sc-lib-photo', title: u.file_name || 'Uploaded photo', dataset: { testid: 'upload-photo' }, disabled: !canEdit, ...drag(item), onclick: () => onPick(item) },
@@ -111,7 +156,11 @@ export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null,
     }
     node.replaceChildren(sub, body);
   }
+  // photo files dropped on the library are uploaded like the Upload photos button
+  node.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.scZone = true; e.dataTransfer.dropEffect = canEdit ? 'copy' : 'none'; node.classList.add('drop'); } });
+  node.addEventListener('dragleave', (e) => { if (!node.contains(e.relatedTarget)) node.classList.remove('drop'); });
+  node.addEventListener('drop', (e) => { node.classList.remove('drop'); if (!e.dataTransfer.files?.length) return; e.preventDefault(); e.scZone = true; addFiles([...e.dataTransfer.files]); });
   if (uploadsOnly) loadUploads(); else loadProfiles().then(() => search());
   render();
-  return { node };
+  return { node, addFiles };
 }
