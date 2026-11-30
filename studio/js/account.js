@@ -7,13 +7,13 @@
 // dc_account_plan (the app's plan read), dc_gathering_studio_info / dc_gathering_order_options (sponsored book), and
 // dc_keepsake_my_keepsakes (books on their way). Deleting calls the existing delete-account function exactly as the
 // app does (POST {confirm: 'DELETE'} with the member's own sign-in); its protections and refusals are the server's.
-import { h, btn, icon, toast, fmtDate } from './ui.js?v=ef85f76d9d';
-import { rpc, authed, signOut, currentEmail } from './api.js?v=ef85f76d9d';
-import { shell, state, lastDay } from './app.js?v=ef85f76d9d';
-import { verifyEmailBox } from './gorder.js?v=ef85f76d9d';
-import { Doc } from './doc.js?v=ef85f76d9d';
-import { formatBlock, headLine, isGifting } from './formats.js?v=ef85f76d9d'; // Round 4: formats, Corporate Gifting
-import { standaloneOn, allowanceInfo, keepDays } from './standalone.js?v=ef85f76d9d';
+import { h, btn, icon, toast, fmtDate } from './ui.js?v=133ae49ed0';
+import { rpc, authed, signOut, currentEmail } from './api.js?v=133ae49ed0';
+import { shell, state, lastDay } from './app.js?v=133ae49ed0';
+import { verifyEmailBox } from './gorder.js?v=133ae49ed0';
+import { Doc } from './doc.js?v=133ae49ed0';
+import { formatBlock, headLine, isGifting, isGift } from './formats.js?v=133ae49ed0'; // Round 4: formats, Corporate Gifting; Round 8: ScrapCasion gifts
+import { standaloneOn, allowanceInfo, keepDays } from './standalone.js?v=133ae49ed0';
 
 const LEGAL_DELETE = 'https://legal.daycasion.com/delete-account.html';
 const SUPPORT = 'info@daycasion.com';
@@ -50,7 +50,9 @@ const endText = (g) => `the end of ${lastDay(g)} (${tzLabel(g.time_zone, new Dat
 const graceEnd = (g) => (g.cleanup_at && Number.isFinite(Date.parse(g.cleanup_at)) ? Date.parse(g.cleanup_at) : endMs(g) + graceHours(g) * 3600000);
 /** Corporate events (an employer, its event organiser, a sponsored hardcover) and family Gatherings (a host; books paid
  *  by card) are worded for what they are; an older server without event_type gets the neutral wording. */
-const contactText = (g) => `If you think this is a mistake, please contact ${g.event_type === 'corporate' ? 'your company’s event organiser' : 'your host'}.`;
+const contactText = (g) => `If you think this is a mistake, please contact ${isGift(g) ? 'info@daycasion.com' : g.event_type === 'corporate' ? 'your company’s event organiser' : 'your host'}.`;
+/** Round 8: a ScrapCasion gift's scrapbook is the recipient's "gift scrapbook" (never a Gathering's). */
+const gw = (g) => (isGift(g) ? 'gift scrapbook' : 'Gathering scrapbook');
 const kindText = (g) => (isGifting(g) ? '' : g.event_type === 'corporate' ? 'Corporate event · ' : g.event_type === 'family' ? 'Family Gathering · ' : '');
 const graceText = (g) => `${whenIn(graceEnd(g), g.time_zone)} (${tzLabel(g.time_zone, new Date(graceEnd(g)))})`;
 const daysLeft = (g) => Math.max(0, Math.ceil((endMs(g) - Date.now()) / DAY));
@@ -87,7 +89,7 @@ export function sponsorInfo(g, home) {
       if (o?.sponsored) { st = o.sponsored.state; deadline = o.sponsored.deadline || deadline; }
     }
     if (!st && Date.parse(deadline) <= Date.now()) st = 'expired';
-    return { corporate: true, employer: info.employer_name, state: st, deadline };
+    return { corporate: true, gift: isGift(info), employer: info.employer_name, state: st, deadline };
   })();
   sponsorCache.set(key, { at: Date.now(), p });
   return p;
@@ -97,6 +99,11 @@ function sponsorLine(g, s) {
   if (!s?.corporate) return null;
   const who = s.employer || 'Your company';
   const by = `the end of ${dayIn(Date.parse(s.deadline) - 1000, g.time_zone)} (${tzLabel(g.time_zone, new Date(Date.parse(s.deadline) - 1000))})`;
+  // Round 8: a ScrapCasion gift (printing and standard shipping included; no company, no offer "for everyone")
+  if (s.gift) return ({
+    redeemed: 'Your gift hardcover is ordered.',
+    expired: `Your gift hardcover could be ordered until ${by}. That time has passed.`,
+  }[s.state] || `Your gift includes one printed hardcover with standard shipping: there’s nothing to pay. Approve your final proof and confirm your shipping address by ${by} to receive it.`);
   const t = {
     redeemed: 'Your sponsored hardcover is ordered.',
     expired: `The sponsored hardcover could be ordered until ${by}. That offer has ended for everyone, subscribers included.`,
@@ -118,10 +125,10 @@ export function gatheringStatus(g, home) {
   const sponsor = fillSponsor(h('p', { class: 'sc-small', hidden: true, dataset: { testid: 'gathering-sponsored' } }), g, home);
   if (g.member_status === 'removed') {
     return h('div', { class: 'sc-note warn', dataset: { testid: 'gathering-removed' } }, h('div', {},
-      h('strong', {}, `Your access to ${g.name} was removed by the organiser.`),
+      h('strong', {}, isGift(g) ? 'Your access to this ScrapCasion gift was removed.' : `Your access to ${g.name} was removed by the organiser.`),
       h('p', {}, 'Books you’ve already ordered aren’t affected: they’re printed and shipped as usual and stay under Your books.'),
-      g.project_started && !sub && g.access_ends_at ? h('p', {}, `Your Gathering scrapbook and the photos you uploaded for it can’t be opened any more. They’re removed from ${graceText(g)}, as for every attendee, unless you subscribe to DayCasion in the app with this email before then.`) : null,
-      g.project_started && sub ? h('p', {}, 'Your DayCasion subscription keeps your Gathering scrapbook and its photos.') : null,
+      g.project_started && !sub && g.access_ends_at ? h('p', {}, `Your ${gw(g)} and the photos you uploaded for it can’t be opened any more. They’re removed from ${graceText(g)}${isGift(g) ? '' : ', as for every attendee,'} unless you subscribe to DayCasion in the app with this email before then.`) : null,
+      g.project_started && sub ? h('p', {}, `Your DayCasion subscription keeps your ${gw(g)} and its photos.`) : null,
       h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gathering-contact' } }, contactText(g))));
   }
   if (lapsedRetained(g, home)) {
@@ -131,10 +138,10 @@ export function gatheringStatus(g, home) {
   }
   if (!g.can_edit || expired(g)) {
     return h('div', { class: 'sc-note warn', dataset: { testid: 'gathering-ended' } }, h('div', {},
-      h('strong', {}, 'Your access to this Gathering scrapbook has ended.'),
-      g.access_ends_at ? h('p', { dataset: { testid: 'gathering-ended-why' } }, `Access for attendees without a DayCasion subscription ended at ${endText(g)}.`) : null,
-      h('p', {}, g.project_started ? `Your Gathering scrapbook and the photos you uploaded for it are being removed${g.access_ends_at && graceEnd(g) > Date.now() ? ` from ${graceText(g)}` : ''}. Subscribe to DayCasion now in the app, with this email, to keep them.`
-        : 'This Gathering has ended for your account.'),
+      h('strong', {}, `Your access to this ${gw(g)} has ended.`),
+      g.access_ends_at ? h('p', { dataset: { testid: 'gathering-ended-why' } }, isGift(g) ? `Your gift’s time to make and order your book ended at ${endText(g)}.` : `Access for attendees without a DayCasion subscription ended at ${endText(g)}.`) : null,
+      h('p', {}, g.project_started ? `Your ${gw(g)} and the photos you uploaded for it are being removed${g.access_ends_at && graceEnd(g) > Date.now() ? ` from ${graceText(g)}` : ''}. Subscribe to DayCasion now in the app, with this email, to keep them.`
+        : isGift(g) ? 'This gift has ended for your account.' : 'This Gathering has ended for your account.'),
       h('p', {}, 'Books you’ve already ordered aren’t affected: they’re printed and shipped as usual and stay under Your books.'),
       sponsor));
   }
@@ -143,7 +150,7 @@ export function gatheringStatus(g, home) {
   }
   const n = daysLeft(g);
   return h('div', {}, h('p', { class: 'sc-badge', dataset: { testid: 'gathering-deadline' } }, `You can work on it until the end of ${lastDay(g)} (${tzLabel(g.time_zone, new Date(endMs(g) - 1000))}) · ${n === 1 ? '1 day' : `${n} days`} left`),
-    h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gathering-keep' } }, `After that, your Gathering scrapbook and its photos are removed ${graceHours(g)} hours later unless you subscribe in the DayCasion app with this email. See Account for details.`),
+    h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gathering-keep' } }, `After that, your ${gw(g)} and its photos are removed ${graceHours(g)} hours later unless you subscribe in the DayCasion app with this email. See Account for details.`),
     // Round 7: ordering closes at the window end; the grace after it is for the removal only
     h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gathering-order-cutoff' } }, ORDER_CUTOFF(lastDay(g), graceHours(g))),
     sponsor);
@@ -209,7 +216,7 @@ export async function accountView($app) {
     const s = h('p', { class: 'sc-small', hidden: true, dataset: { testid: 'acct-sponsored' } });
     fillSponsor(s, g, home);
     let body;
-    if (g.member_status === 'removed') body = [h('p', { dataset: { testid: 'acct-g-removed' } }, `Your access to ${g.name} was removed by the organiser. Books you’ve already ordered aren’t affected.`),
+    if (g.member_status === 'removed') body = [h('p', { dataset: { testid: 'acct-g-removed' } }, `${isGift(g) ? 'Your access to this ScrapCasion gift was removed.' : `Your access to ${g.name} was removed by the organiser.`} Books you’ve already ordered aren’t affected.`),
       h('p', { class: 'sc-small sc-muted' }, contactText(g))];
     // (a lapsed retained member's Gathering has no deadline any more, but it is read-only, not "kept by a subscription")
     else if (lapsedRetained(g, home)) body = [h('p', { dataset: { testid: 'acct-g-read-only' } }, readOnlyText(g))];
@@ -217,22 +224,24 @@ export async function accountView($app) {
       g.access_ends_at ? h('p', { class: 'sc-small sc-muted' }, `Attendees without a subscription have access until ${endText(g)}.`) : null];
     else if (!g.can_edit || expired(g)) body = [h('p', { dataset: { testid: 'acct-g-ended' } }, `Access ended at ${endText(g)}.`),
       g.notice ? h('p', { class: 'sc-small' }, g.notice) : null,
-      graceEnd(g) > Date.now() && g.project_started ? h('p', { dataset: { testid: 'acct-g-subscribe' } }, `To keep your Gathering scrapbook, subscribe in the DayCasion app using this same email (${addr}) before ${graceText(g)}. ${storesText}`) : null];
+      graceEnd(g) > Date.now() && g.project_started ? h('p', { dataset: { testid: 'acct-g-subscribe' } }, `To keep your ${gw(g)}, subscribe in the DayCasion app using this same email (${addr}) before ${graceText(g)}. ${storesText}`) : null];
     else body = [h('p', { dataset: { testid: 'acct-g-access' } }, `Access until ${endText(g)}: ${daysLeft(g) === 1 ? '1 day' : `${daysLeft(g)} days`} left.`),
-      h('p', { dataset: { testid: 'acct-g-grace' } }, `Your Gathering scrapbook and the photos you uploaded for it are removed ${graceHours(g)} hours later, from ${graceText(g)}. Books can’t be ordered in those hours: ordering closes at ${endText(g)}.`),
-      h('p', { dataset: { testid: 'acct-g-subscribe' } }, subscribeText(g, addr), ' ', storesText)];
+      h('p', { dataset: { testid: 'acct-g-grace' } }, `Your ${gw(g)} and the photos you uploaded for it are removed ${graceHours(g)} hours later, from ${graceText(g)}. Books can’t be ordered in those hours: ordering closes at ${endText(g)}.`),
+      h('p', { dataset: { testid: 'acct-g-subscribe' } }, isGift(g) ? `To keep your gift scrapbook after ${endText(g)}, subscribe in the DayCasion app using this same email (${addr}).` : subscribeText(g, addr), ' ', storesText)];
     return h('article', { class: 'sc-acct-g', dataset: { testid: 'acct-gathering' } }, h('h3', {}, g.name),
-      h('p', { class: 'sc-small sc-muted', dataset: { testid: 'acct-g-meta' } }, `${kindText(g)}${headLine(g)} · times in ${tzLabel(g.time_zone)}`), ...body,
+      h('p', { class: 'sc-small sc-muted', dataset: { testid: 'acct-g-meta' } }, `${isGift(g) ? '' : kindText(g)}${headLine(g)} · times in ${tzLabel(g.time_zone)}`), ...body,
       formatBlock(g, { where: 'acct' }), // in person / virtual / hybrid (attendance, meeting link), gifting (occasion line)
       g.event_type === 'family' && g.member_status !== 'removed' ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'acct-g-family' } }, 'Your printed Gathering hardcover and any extra copies are ordered and paid for by card here in ScrapCasion Studio.') : null, s);
   });
   const ended = (home.ended_gatherings || []).map((g) => h('article', { class: 'sc-acct-g', dataset: { testid: 'acct-gathering-cleaned' } }, h('h3', {}, g.name),
     h('p', {}, g.notice || 'Access to this Gathering has ended.'),
     g.cleaned_at ? h('p', { class: 'sc-small sc-muted' }, `Removed on ${whenIn(Date.parse(g.cleaned_at), g.time_zone)}.`) : null));
-  const gSection = h('section', { class: 'sc-card sc-acct', dataset: { testid: 'acct-gatherings' } }, h('h2', {}, 'Your Gatherings'),
+  const giftsOnly = gatherings.length > 0 && gatherings.every(isGift) && !(home.ended_gatherings || []).length; // Round 8
+  const gSection = h('section', { class: 'sc-card sc-acct', dataset: { testid: 'acct-gatherings' } }, h('h2', {}, giftsOnly ? (gatherings.length === 1 ? 'Your ScrapCasion gift' : 'Your ScrapCasion gifts') : 'Your Gatherings'),
     gCards.length || ended.length ? [...gCards, ...ended] : h('p', { class: 'sc-muted', dataset: { testid: 'acct-no-gatherings' } }, 'You haven’t joined a Gathering.'),
     gCards.length && !protectedPlan ? h('p', { class: 'sc-small sc-muted' }, 'Books you’ve already ordered are never affected when access ends.',
-      gatherings.some((g) => g.event_type !== 'family') ? ' A sponsored hardcover can only be ordered until the end of its Gathering’s access period, for everyone, subscribers included.' : '') : null);
+      giftsOnly ? ' Your gift hardcover can only be ordered until the date shown above, also with a DayCasion subscription.'
+        : gatherings.some((g) => g.event_type !== 'family') ? ' A sponsored hardcover can only be ordered until the end of its Gathering’s access period, for everyone, subscribers included.' : '') : null);
 
   // books on their way (deleting the account no longer cancels or removes them: the database keeps paid and printing
   // orders, detached from the account, so they are still delivered)

@@ -4,20 +4,23 @@
 // enough); phones and tablets keep the list, previews and joining a Gathering.
 // Routes: #/ (scrapbooks) · #/p/<id> (editor) · #/p/<id>/preview (preview) · #/join[/<code>] (Join a Gathering) ·
 // #/forgot (password reset email); a reset link opens the Studio with its one-time session (#...type=recovery).
+// Round 8: #/gift[/<code>] (Redeem a gift): a ScrapCasion gift code (GIFT-XXXX-XXXX) through the same code check and join
+// (sign-in or a new account with the 18+ and Terms confirmations, email verification); the server's `gift: true` turns
+// every Gathering / company wording into the gift's (nothing else opens while ScrapCasion and Gatherings are closed).
 // ScrapCasion Gatherings: attendees join with an event code, with a new or existing DayCasion account, and make their
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered here in the Studio (gorder.js); every other scrapbook keeps the app's
 // approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=ef85f76d9d';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=133ae49ed0';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, publicRpc, ApiError, TERMS_STATEMENT } from './api.js?v=ef85f76d9d';
-import { Doc } from './doc.js?v=ef85f76d9d';
-import { renderPage, baseCss } from './scrap/scene.js?v=ef85f76d9d';
-import { pageBox } from './scrap/catalog.js?v=ef85f76d9d';
-import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=ef85f76d9d'; // Account page; Gathering status/explanations
+  updatePassword, publicRpc, ApiError, TERMS_STATEMENT } from './api.js?v=133ae49ed0';
+import { Doc } from './doc.js?v=133ae49ed0';
+import { renderPage, baseCss } from './scrap/scene.js?v=133ae49ed0';
+import { pageBox } from './scrap/catalog.js?v=133ae49ed0';
+import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=133ae49ed0'; // Account page; Gathering status/explanations
 // Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page; standalone
-import { formatIntro, attendanceChoice, formatBlock, headLine, isGifting, ATTEND_NEEDED, giftWindowText, dedicationMissing, DEDICATION_MISSING } from './formats.js?v=ef85f76d9d';
-import { standaloneHomeNote, standaloneOn, windowNote, standaloneWindow } from './standalone.js?v=ef85f76d9d';
+import { formatIntro, attendanceChoice, formatBlock, headLine, isGifting, ATTEND_NEEDED, giftWindowText, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=133ae49ed0';
+import { standaloneHomeNote, standaloneOn, windowNote, standaloneWindow } from './standalone.js?v=133ae49ed0';
 
 export const ASSET = (p) => `assets/${p}`;
 const $app = document.getElementById('app');
@@ -123,11 +126,17 @@ function termsCheck(id, testid) {
   return [box, h('label', { class: 'sc-check' }, box, ' I agree to the DayCasion ', legalLink('terms.html', 'Terms of Use'), ' and ', legalLink('privacy.html', 'Privacy Policy'), '.')];
 }
 const TERMS_NEEDED = 'Please accept the Terms of Use and Privacy Policy to join.';
+/** Round 8: the code being redeemed is a ScrapCasion gift (the server's code check says gift: true). */
+const giftJoin = () => isGift(pendingJoin?.info);
+/** The "Have a gift code?" card / link (signed out, coming soon, the phone screen): opens #/gift. */
+export const giftCard = () => h('section', { class: 'sc-card sc-signin sc-join-card sc-gift-card', dataset: { testid: 'gift-card' } }, h('h2', {}, 'Have a gift code?'),
+  h('p', { class: 'sc-muted' }, 'Received a ScrapCasion gift? Enter the code from your gift card to create your personalized hardcover scrapbook. No app needed.'),
+  btn('Redeem a gift', () => { location.hash = '#/gift'; }, { kind: 'wide', testid: 'gift-start' }));
 /** Signed in, but the server needs this account's Terms acceptance before joining (an existing account). */
 function termsView() {
   const [box, label] = termsCheck('jterms', 'join-terms');
   const err = h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'join-terms-error' } });
-  const go = btn('Accept and join', null, { kind: 'primary wide', testid: 'join-terms-submit' }); go.type = 'submit';
+  const go = btn(giftJoin() ? 'Accept and redeem' : 'Accept and join', null, { kind: 'primary wide', testid: 'join-terms-submit' }); go.type = 'submit';
   centered(h('form', { class: 'sc-card sc-signin', dataset: { testid: 'join-terms-card' }, onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     if (!box.checked) { err.textContent = TERMS_NEEDED; return; }
@@ -135,7 +144,7 @@ function termsView() {
     try { await recordTerms('studio_join'); await joinNow({ termsDone: true }); }
     catch (x) { if (x.message !== 'signed-out') err.textContent = x.message; } finally { go.disabled = false; }
   } }, logo(), h('h1', {}, pendingJoin?.info?.name || 'Join a Gathering'),
-  h('p', {}, 'To join, please accept the DayCasion Terms of Use and Privacy Policy.'), label, err, go,
+  h('p', {}, giftJoin() ? 'To redeem your gift, please accept the DayCasion Terms of Use and Privacy Policy.' : 'To join, please accept the DayCasion Terms of Use and Privacy Policy.'), label, err, go,
   h('p', { class: 'sc-small' }, h('a', { href: '#/', onclick: () => { pendingJoin = null; } }, 'Cancel'))));
 }
 
@@ -165,7 +174,7 @@ function signInView(message, { joining = null } = {}) {
     } else if (pendingJoin) await joinNow(); else route();
   } },
   logo(), h('h1', {}, 'ScrapCasion Studio'),
-  joining ? [h('p', { class: 'sc-muted' }, `Sign in with your DayCasion email and password to join ${joining}.`), formatIntro(pendingJoin?.info)]
+  joining ? [h('p', { class: 'sc-muted' }, giftJoin() ? 'Sign in with your DayCasion email and password to redeem your gift.' : `Sign in with your DayCasion email and password to join ${joining}.`), formatIntro(pendingJoin?.info)]
     : isPhone() ? h('p', { class: 'sc-muted', dataset: { testid: 'signin-phone' } }, 'Add photos from this phone for your scrapbooks. Sign in with your DayCasion email and password.')
       : h('p', { class: 'sc-muted' }, 'Design scrapbooks with your DayCasion memories. Sign in with your DayCasion email and password.'),
   h('label', { for: 'email' }, 'Email'), email, h('label', { for: 'password' }, 'Password'), pass,
@@ -175,29 +184,32 @@ function signInView(message, { joining = null } = {}) {
     h('section', { class: 'sc-card sc-signin sc-join-card' }, h('h2', {}, 'Join a Gathering'),
       h('p', { class: 'sc-muted' }, 'Were you invited to make a scrapbook of an event? Enter the event code from your host to get started. No app needed.'),
       btn('Join a Gathering', () => { location.hash = '#/join'; }, { kind: 'wide', testid: 'join-start' }));
-  centered(h('div', { class: 'sc-col' }, form, join));
+  centered(h('div', { class: 'sc-col' }, form, join, joining ? null : giftCard()));
 }
 onSignOut((m) => { state.home = home = null; stopWidthWatch(); signInView(m); }); // a pending join survives an expired sign-in (signOutNow clears it)
 
 /** Join a Gathering: the event code first (checked before any account exists), then a new account or sign-in. */
-function joinView(prefill = '') {
+function joinView(prefill = '', { gift = false } = {}) {
   const code = h('input', { id: 'gcode', type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, maxlength: 20, required: true,
-    autofocus: true, placeholder: 'XXXXX-XXXXX', value: prefill, dataset: { testid: 'join-code' } });
+    autofocus: true, placeholder: gift ? 'GIFT-XXXX-XXXX' : 'XXXXX-XXXXX', value: prefill, dataset: { testid: 'join-code' } });
   const err = h('p', { class: 'sc-error', role: 'alert' });
   const go = btn('Continue', null, { kind: 'primary wide', testid: 'join-continue' }); go.type = 'submit';
   centered(h('form', { class: 'sc-card sc-signin', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = ''; go.disabled = true;
     try {
       const r = await publicRpc('dc_gathering_code_check', { p_code: code.value });
-      if (!r?.ok) { err.textContent = r?.error || 'That Gathering code isn’t valid.'; return; }
+      // Redeem a gift: an unknown code is a gift code that isn't valid (the server's other refusals are the gift's own)
+      if (!r?.ok) { err.textContent = gift && (!r?.error || /Gathering code isn.t valid/.test(r.error)) ? GIFT_INVALID : r?.error || 'That Gathering code isn’t valid.'; return; }
       pendingJoin = { code: code.value, info: r, attendance: null };
       if (loadSession()) { if (hybridJoin()) attendanceView(); else await joinNow(); } else gatheringFoundView();
     } catch (x) { err.textContent = x.message; } finally { go.disabled = false; }
-  } }, logo(), h('h1', {}, 'Join a Gathering'),
-  h('p', { class: 'sc-muted' }, 'Enter the event code your host gave you. Codes have 10 letters and numbers, like K7Q2M-9XWPD.'),
-  h('label', { for: 'gcode' }, 'Event code'), code, err, go,
+  } }, logo(), h('h1', {}, gift ? 'Redeem a gift' : 'Join a Gathering'),
+  gift ? h('p', { class: 'sc-muted', dataset: { testid: 'gift-intro' } }, 'Enter the gift code from your gift card. Gift codes look like GIFT-7K2M-9QXP.')
+    : h('p', { class: 'sc-muted' }, 'Enter the event code your host gave you. Codes have 10 letters and numbers, like K7Q2M-9XWPD.'),
+  h('label', { for: 'gcode' }, gift ? 'Gift code' : 'Event code'), code, err, go,
   h('p', { class: 'sc-small' }, h('a', { href: '#/' }, loadSession() ? (isPhone() ? 'Back to adding photos' : 'Back to my scrapbooks') : 'Back to sign in'))));
 }
+const GIFT_INVALID = 'That gift code isn’t valid. Please check the code on your gift card, or contact info@daycasion.com.';
 /** A hybrid event's join (the code check's format): the attendee chooses how they'll attend before joining. */
 const hybridJoin = () => pendingJoin?.info?.kind !== 'gifting' && pendingJoin?.info?.format === 'hybrid';
 /** Signed in and joining a hybrid event: the required in-person / remote choice, then the join. */
@@ -214,7 +226,7 @@ function attendanceView() {
   h('p', { class: 'sc-small' }, h('a', { href: '#/', onclick: () => { pendingJoin = null; } }, 'Cancel'))));
 }
 /** The code's program before an account exists: an event (date, format) or a Corporate Gifting program. */
-const foundDates = (g) => (g.kind === 'gifting'
+const foundDates = (g) => (isGift(g) ? [] : g.kind === 'gifting'
   ? [h('p', { dataset: { testid: 'found-program' } }, headLine({ kind: 'gifting', format: g })),
     h('p', { class: 'sc-muted', dataset: { testid: 'found-gift-window' } }, `Make your own private book with photos you upload. ${giftWindowText(g)}`)]
   : [h('p', {}, `Event date: ${fmtDay(g.event_date)}`),
@@ -222,7 +234,7 @@ const foundDates = (g) => (g.kind === 'gifting'
 function gatheringFoundView() {
   const g = pendingJoin.info;
   centered(h('section', { class: 'sc-card sc-signin', dataset: { testid: 'gathering-found' } }, logo(), h('h1', {}, g.name),
-    ...foundDates(g), g.kind === 'gifting' ? null : formatIntro(g),
+    ...foundDates(g), g.kind === 'gifting' && !isGift(g) ? null : formatIntro(g),
     btn('Create my account', () => registerView(), { kind: 'primary wide', testid: 'join-register' }),
     btn('I already have a DayCasion account', () => signInView('', { joining: g.name }), { kind: 'wide', testid: 'join-signin' }),
     h('p', { class: 'sc-small' }, h('a', { href: '#/', onclick: () => { pendingJoin = null; } }, 'Cancel'))));
@@ -234,15 +246,16 @@ async function joinNow({ termsDone = false } = {}) {
     const r = await rpc('dc_gathering_join', pendingJoin.attendance && hybridJoin() ? { p_code: code, p_attendance: pendingJoin.attendance } : { p_code: code });
     if (needsTerms(r) && !termsDone) { termsView(); return; } // an existing account that hasn't accepted the current Terms
     if (r?.needs_email_verification) {
-      const { verifyEmailBox } = await import('./gorder.js?v=ef85f76d9d');
+      const { verifyEmailBox } = await import('./gorder.js?v=133ae49ed0');
       centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'join-verify' } }, logo(), h('h1', {}, info?.name || 'Join a Gathering'),
-        verifyEmailBox(() => joinNow(), { intro: 'To join, please confirm your email address first. We’ll email you a 6-digit code.' })));
+        verifyEmailBox(() => joinNow(), { intro: giftJoin() ? 'To redeem your gift, please confirm your email address first. We’ll email you a 6-digit code.' : 'To join, please confirm your email address first. We’ll email you a 6-digit code.' })));
       return;
     }
     if (!r?.ok) { pendingJoin = null; centered(h('div', { class: 'sc-card sc-signin' }, h('h1', {}, info?.name || 'Join a Gathering'),
-      h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'join-error' } }, r?.error || 'You couldn’t join this Gathering.'), btn('Back', () => { location.hash = '#/'; route(); }, { kind: 'primary' }))); return; }
+      h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'join-error' } }, r?.error || (isGift(info) ? 'This gift couldn’t be redeemed. Please contact info@daycasion.com.' : 'You couldn’t join this Gathering.')), btn('Back', () => { location.hash = '#/'; route(); }, { kind: 'primary' }))); return; }
     pendingJoin = null;
-    toast(r.already_member ? `You’re already part of ${r.name}.` : `You’ve joined ${r.name}.`);
+    toast(isGift(r) || isGift(info) ? (r.already_member ? 'You’ve already redeemed this gift.' : 'Your ScrapCasion gift is redeemed.')
+      : r.already_member ? `You’re already part of ${r.name}.` : `You’ve joined ${r.name}.`);
     if (location.hash !== '#/') location.hash = '#/'; else route();
   } catch (e) { if (e.message !== 'signed-out') toast(e.message, 'error'); }
 }
@@ -259,7 +272,7 @@ function registerView() {
   const keep = h('input', { type: 'checkbox', id: 'rkeep', checked: true });
   const attend = hybridJoin() ? attendanceChoice('reg', pendingJoin.attendance) : null; // hybrid: required
   const err = h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'reg-error' } });
-  const go = btn('Create account and join', null, { kind: 'primary wide', testid: 'reg-submit' }); go.type = 'submit';
+  const go = btn(giftJoin() ? 'Create account and redeem' : 'Create account and join', null, { kind: 'primary wide', testid: 'reg-submit' }); go.type = 'submit';
   const link = (file, text) => h('a', { href: LEGAL + file, target: '_blank', rel: 'noopener noreferrer' }, text);
   centered(h('form', { class: 'sc-card sc-signin', noValidate: true, onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
@@ -278,9 +291,10 @@ function registerView() {
     go.disabled = false;
     if (!r.ok) { err.textContent = r.message; return; }
     if (r.confirm) { centered(h('div', { class: 'sc-card sc-signin' }, h('h1', {}, 'Check your email'),
-      h('p', {}, `We sent a confirmation link to ${em}. Open it, then sign in here and enter your event code again.`))); return; }
+      h('p', {}, `We sent a confirmation link to ${em}. Open it, then sign in here and enter your ${giftJoin() ? 'gift' : 'event'} code again.`))); return; }
     await joinNow();
-  } }, logo(), h('h1', {}, 'Create your account'), h('p', { class: 'sc-muted' }, `To join ${pendingJoin.info.name}. You’ll use this account to sign in to ScrapCasion Studio.`),
+  } }, logo(), h('h1', {}, 'Create your account'), h('p', { class: 'sc-muted' }, giftJoin() ? 'To redeem your ScrapCasion gift. You’ll use this account to sign in to ScrapCasion Studio.'
+    : `To join ${pendingJoin.info.name}. You’ll use this account to sign in to ScrapCasion Studio.`),
   formatIntro(pendingJoin.info),
   nl, name, el, email, pl, pass,
   h('p', { id: 'rrules', class: 'sc-small sc-muted' }, 'At least 12 characters, with upper- and lower-case letters, a number and a symbol.'),
@@ -364,7 +378,8 @@ async function homeView() {
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow' }, h('h1', {}, 'ScrapCasion is coming soon'),
       h('p', {}, 'ScrapCasion Studio isn’t available for your account yet. We’ll let you know when it’s ready.'),
       h('p', { class: 'sc-muted' }, 'Invited to a Gathering? Enter the event code from your host.'),
-      btn('Join a Gathering', () => { location.hash = '#/join'; }, { testid: 'join-start' }))));
+      h('div', { class: 'sc-row wrap' }, btn('Join a Gathering', () => { location.hash = '#/join'; }, { testid: 'join-start' }),
+        btn('Redeem a gift', () => { location.hash = '#/gift'; }, { testid: 'gift-start' })))));
     return;
   }
   const desk = isDesktop();
@@ -375,8 +390,11 @@ async function homeView() {
   const grid = h('div', { class: 'sc-projects' });
   if (desk && regular) grid.append(h('button', { type: 'button', class: 'sc-new', onclick: () => newProject(), disabled: !home.can_edit, dataset: { testid: 'new-project' } }, icon('plus', 28), h('span', {}, 'New scrapbook')));
   for (const p of mine) grid.append(projectCard(p, desk));
-  const gSection = gatherings.length ? h('section', { class: 'sc-section', dataset: { testid: 'gatherings' } }, h('div', { class: 'sc-section-head' }, h('h1', {}, 'Your Gatherings'),
-    h('p', { class: 'sc-muted' }, 'A private scrapbook of each event you joined. Gathering scrapbooks are made here in ScrapCasion Studio on the web: no app needed.')),
+  // Round 8: an account with only ScrapCasion gifts sees them as gifts (no Gathering wording)
+  const giftsOnly = gatherings.length > 0 && gatherings.every(isGift);
+  const gSection = gatherings.length ? h('section', { class: 'sc-section', dataset: { testid: 'gatherings' } }, h('div', { class: 'sc-section-head' }, h('h1', {}, giftsOnly ? (gatherings.length === 1 ? 'Your ScrapCasion gift' : 'Your ScrapCasion gifts') : 'Your Gatherings'),
+    h('p', { class: 'sc-muted' }, giftsOnly ? 'Make your personalized hardcover scrapbook here in ScrapCasion Studio on the web: no app needed.'
+      : 'A private scrapbook of each event you joined. Gathering scrapbooks are made here in ScrapCasion Studio on the web: no app needed.')),
     h('div', { class: 'sc-gatherings' }, gatherings.map((g) => gatheringCard(g, desk)))) : null;
   // the covers' photos: if they can't be looked up or signed, the page is shown without them (never a lasting spinner)
   let media = () => null;
@@ -398,7 +416,7 @@ async function homeView() {
       h('p', {}, `The editor needs a browser window at least ${MIN_WIDTH} pixels wide; this one is ${window.innerWidth} pixels wide. This page updates by itself when the window is wide enough.`))) : null,
     !desk && !finePointer() ? h('div', { class: 'sc-note', role: 'note' }, icon('lock'), h('div', {}, h('strong', {}, 'ScrapCasion Studio is designed for a computer.'),
       h('p', {}, regular ? 'Open books.daycasion.com/studio on a desktop or laptop to create and edit scrapbooks. To review a finished proof and order your book, use ScrapCasion in the DayCasion app.'
-        : 'Open books.daycasion.com/studio on a desktop or laptop to make your Gathering scrapbook. Here you can see your scrapbook’s preview and order your book.'),
+        : `Open books.daycasion.com/studio on a desktop or laptop to make your ${giftsOnly ? 'gift' : 'Gathering'} scrapbook. Here you can see your scrapbook’s preview and order your book.`),
       h('p', {}, h('a', { class: 'sc-btn primary sc-up-home', href: '#/upload', dataset: { testid: 'home-upload' } }, 'Add photos from this phone')))) : null,
     regular && !home.can_edit ? h('div', { class: 'sc-note' }, h('div', {}, h('strong', {}, 'A DayCasion Photo or Video plan is needed to create and edit scrapbooks.'), h('p', {}, 'You can still view your scrapbooks and books.'))) : null,
     standaloneHomeNote(home), // standalone ScrapCasion (only while its switch is on): what this account can do
@@ -409,7 +427,8 @@ async function homeView() {
         : 'Combine photos and stories from all your Memory Profiles. Your memories are never changed.')), grid,
       !mine.length ? h('p', { class: 'sc-muted' }, desk ? 'Start your first scrapbook: a blank book or one of our templates.' : 'You haven’t made a scrapbook yet.') : null) : null,
     orders,
-    h('p', { class: 'sc-small sc-muted sc-join-more' }, 'Invited to a Gathering? ', h('a', { href: '#/join', dataset: { testid: 'join-another' } }, 'Enter an event code'))));
+    h('p', { class: 'sc-small sc-muted sc-join-more' }, 'Invited to a Gathering? ', h('a', { href: '#/join', dataset: { testid: 'join-another' } }, 'Enter an event code'),
+      ' · Have a gift code? ', h('a', { href: '#/gift', dataset: { testid: 'gift-another' } }, 'Redeem a gift'))));
 }
 /** One Gathering: its dates, the attendee's scrapbook (or a button to start it), the deadline and upload allowance. */
 function gatheringCard(g, desk) {
@@ -422,7 +441,7 @@ function gatheringCard(g, desk) {
     formatBlock(g, { where: 'card' }), // formats.js: in person / virtual / hybrid (attendance, meeting link), gifting (occasion line)
     used.applies ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gathering-uploads' } }, `${used.count} of ${used.count_limit} photos uploaded`) : null,
     p ? h('div', { class: 'sc-projects' }, projectCard(p, desk)) :
-      desk && g.can_edit ? h('div', { class: 'sc-row sc-gathering-go' }, btn('Start my Gathering scrapbook', () => newProject(g), { kind: 'primary', testid: 'gathering-start' })) :
+      desk && g.can_edit ? h('div', { class: 'sc-row sc-gathering-go' }, btn(isGift(g) ? 'Start my gift scrapbook' : 'Start my Gathering scrapbook', () => newProject(g), { kind: 'primary', testid: 'gathering-start' })) :
         g.can_edit ? h('div', {}, h('p', { class: 'sc-muted' }, 'Open ScrapCasion Studio on a computer to start your scrapbook.'),
           g.open === true && g.member_status === 'active' ? h('p', { class: 'sc-small', dataset: { testid: 'gathering-upload-early' } }, 'You can already add photos for it from this phone: ',
             h('a', { href: '#/upload' }, 'Add photos'), '. They wait in its photo library.') : null) : null,
@@ -430,7 +449,8 @@ function gatheringCard(g, desk) {
     !removed && dedicationMissing(g) && !isGifting(g) ? h('p', { class: 'sc-small sc-error', dataset: { testid: 'gathering-dedication-missing' } }, DEDICATION_MISSING) : null,
     removed ? null : h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gathering-order-note' } }, 'Review your final proof and order your printed hardcover here in ScrapCasion Studio: open your scrapbook’s preview when it’s finished.',
       // event_type (dc_scrap_home): a corporate event's sponsored hardcover vs a family Gathering's card payment
-      isGifting(g) ? ' Your company’s gift credit covers your hardcover: there’s nothing to pay for it; extra copies are paid by card.'
+      isGift(g) ? ' Your gift includes your hardcover with printing and standard shipping: there’s nothing to pay for it; extra copies are paid by card.'
+      : isGifting(g) ? ' Your company’s gift credit covers your hardcover: there’s nothing to pay for it; extra copies are paid by card.'
       : g.event_type === 'corporate' ? ' If your company sponsors your hardcover there’s nothing to pay for it; extra copies are paid by card.'
         : g.event_type === 'family' ? ' Books for this Gathering are paid for by card.' : ''));
 }
@@ -512,7 +532,7 @@ async function newProject(gathering = null) {
     const grid = h('div', { class: 'sc-tpls' }, cards);
     cards[0].click();
     return h('form', { class: 'sc-dlg', onsubmit: (e) => { e.preventDefault(); if (name.value.trim()) close({ title: name.value.trim(), t: picked }); } },
-      h('h2', {}, gathering ? `Your ${gathering.name} scrapbook` : 'New scrapbook'), h('label', { for: 'new-title' }, 'Name'), name, h('p', { class: 'sc-label' }, 'Start from'), grid,
+      h('h2', {}, gathering ? (isGift(gathering) ? 'Your gift scrapbook' : `Your ${gathering.name} scrapbook`) : 'New scrapbook'), h('label', { for: 'new-title' }, 'Name'), name, h('p', { class: 'sc-label' }, 'Start from'), grid,
       h('p', { class: 'sc-small sc-muted' }, 'Templates are just a starting point: replace the photos, change the backgrounds and text, and move or delete anything.'),
       h('div', { class: 'sc-dlg-actions' }, btn('Cancel', () => close(null)), Object.assign(btn('Create scrapbook', null, { kind: 'primary', testid: 'create' }), { type: 'submit' })));
   }, { label: 'New scrapbook', wide: true });
@@ -573,7 +593,7 @@ async function phoneView() {
   const at = location.hash, hit = PHONE_ELSEWHERE.find(([re]) => re.test(at));
   const note = hit ? `${hit[1]} available on a computer: open books.daycasion.com/studio on a desktop or laptop. On this phone you can add photos.` : '';
   if (at !== '#/upload') { history.replaceState(null, '', location.pathname + location.search + '#/upload'); current = location.hash; }
-  const { uploadView } = await import('./upload.js?v=ef85f76d9d');
+  const { uploadView } = await import('./upload.js?v=133ae49ed0');
   return uploadView($app, { signOutNow, phone: true, note, explain: endedGatherings });
 }
 
@@ -582,8 +602,10 @@ export async function route() {
   routeSeq++; stopWidthWatch();
   if (recoverySession(location.hash)) { history.replaceState(null, '', location.pathname + location.search + '#/new-password'); current = location.hash; }
   const j = location.hash.match(/^#\/join(?:\/([A-Za-z0-9-]{1,20}))?$/);
+  const gj = location.hash.match(/^#\/gift(?:\/([A-Za-z0-9-]{1,20}))?$/); // Round 8: Redeem a gift (signed in or out, phones too)
   if (location.hash === '#/new-password') { if (loadSession()) newPasswordView(); else signInView('This reset link has expired. Request a new one.'); return; }
   if (location.hash === '#/forgot' && !loadSession()) { forgotView(); return; }
+  if (gj) return joinView(gj[1] || '', { gift: true });
   if (j) {
     if (j[1] === 'register' && pendingJoin && !loadSession()) return registerView();
     if (j[1] === 'signin' && pendingJoin && !loadSession()) return signInView('', { joining: pendingJoin.info.name });
@@ -599,12 +621,12 @@ export async function route() {
   }
   if (isPhone()) return phoneView(); // phones: only Add photos (any other address says where it is)
   if (location.hash === '#/account') return accountView($app); // Account: who you are, plan, Gatherings, delete (phones and computers)
-  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=ef85f76d9d'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
+  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=133ae49ed0'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=ef85f76d9d'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=133ae49ed0'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) return needsComputerView(m[1]); // explained (never a silent redirect); opens once the window qualifies
-    const { editorView } = await import('./editor.js?v=ef85f76d9d'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=133ae49ed0'); return editorView(m[1], $app);
   }
   return homeView();
 }

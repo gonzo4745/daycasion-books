@@ -5,14 +5,17 @@
 //     sponsorship isn't active yet or every sponsored book is claimed, a clear explanation and the event coordinator,
 //     never a payment.
 //   family event: approve -> address and copies -> Stripe ($34.99 + $7.99 shipping per copy).
+//   Round 8, a ScrapCasion gift (the server's gift: true): the same sponsored path (no payment for the first book), worded
+//     as the recipient's gift (printing and standard shipping included; help from info@daycasion.com), never a company.
 //   afterwards: the order's status and tracking, and more copies of the same approved book (Stripe), until the
 //     attendee's access ends.
 //   copies after the book's print files were removed (60 days after it shipped; dc_gathering_copies_info): the
 //     customer makes a NEW preview of the scrapbook ("Make a new preview for copies"), checks and approves it, and the
 //     copies are printed from it. If the scrapbook's pages are no longer kept, a plain explanation instead.
-import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=ef85f76d9d';
-import { rpc, authed, ApiError } from './api.js?v=ef85f76d9d';
-import { state, isDesktop } from './app.js?v=ef85f76d9d';
+import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=133ae49ed0';
+import { rpc, authed, ApiError } from './api.js?v=133ae49ed0';
+import { state, isDesktop } from './app.js?v=133ae49ed0';
+import { isGift } from './formats.js?v=133ae49ed0';
 
 const STATES = 'AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const STATUS = { approved: 'Waiting for payment', queued: 'Ordered: preparing print files', generating: 'Ordered: preparing print files', print_ready: 'Sent to the printer',
@@ -96,6 +99,8 @@ const deadlineText = (iso, tz) => {
 };
 /** Plain-English refusals of a sponsored book (dc_gathering_place_sponsored reasons). */
 function sponsoredRefusal(r, o, coordinator) {
+  // a gift: the server's own wording (it names info@daycasion.com, never a coordinator or company)
+  if (isGift(o) && r?.error) return r.error;
   const by = deadlineText(o.sponsored?.deadline, tzOf(o.gathering?.id));
   return ({
     email_claimed: `This email address has already received this event’s sponsored book, so another one can’t be ordered with it. ${coordinator}`,
@@ -110,8 +115,8 @@ function sponsoredRefusal(r, o, coordinator) {
 }
 
 /** The orders of a Gathering book (the first book and every copies order) with status and tracking. */
-const orderList = (orders) => h('div', { class: 'sc-orders', dataset: { testid: 'order-list' } }, orders.map((x) => h('div', { class: 'sc-order', dataset: { testid: `order-${x.kind}` } }, icon('print'), h('div', {},
-  h('strong', {}, `${x.kind === 'book' ? (x.payment === 'sponsored' ? 'Sponsored hardcover' : 'Your hardcover') : 'Extra copies'} · ${x.copies} ${x.copies === 1 ? 'copy' : 'copies'}`),
+const orderList = (orders, gift = false) => h('div', { class: 'sc-orders', dataset: { testid: 'order-list' } }, orders.map((x) => h('div', { class: 'sc-order', dataset: { testid: `order-${x.kind}` } }, icon('print'), h('div', {},
+  h('strong', {}, `${x.kind === 'book' ? (x.payment === 'sponsored' ? (gift ? 'Your gift hardcover' : 'Sponsored hardcover') : 'Your hardcover') : 'Extra copies'} · ${x.copies} ${x.copies === 1 ? 'copy' : 'copies'}`),
   h('p', { class: 'sc-muted' }, [STATUS[x.status] || x.status, x.shipment?.tracking?.number ? `tracking ${x.shipment.tracking.number}` : null,
     x.ship_to ? `to ${x.ship_to.name}, ${x.ship_to.city}, ${x.ship_to.state}` : null, x.total_cents ? `paid ${money(x.total_cents)}` : null, fmtDate(x.created_at),
     x.from_new_proof ? 'printed from your new preview' : null].filter(Boolean).join(' · '))))));
@@ -174,7 +179,9 @@ export function gatheringPanel({ proof, orderId, rerender }) {
       else if (o.copies?.role === 'reprint_proof') orders = await rpc('dc_gathering_orders', { p_proof_order_id: o.copies.book_order_id });
     } catch (e) { box.replaceChildren(h('p', { class: 'sc-error' }, e.message)); return; }
     const g = o.gathering, corporate = g.event_type === 'corporate', unit = o.unit_book_cents + o.unit_shipping_cents;
-    const coordinator = `If you need help, please contact your event coordinator${g.host_name ? ` (${g.host_name})` : ''}.`;
+    const gift = isGift(o) || isGift(g); // Round 8: a ScrapCasion gift
+    const coordinator = gift ? 'If you need help, please contact info@daycasion.com.' : `If you need help, please contact your event coordinator${g.host_name ? ` (${g.host_name})` : ''}.`;
+    const ENDED = gift ? 'The time to order your gift book has ended.' : 'Your Gathering access has ended.';
     const out = [h('h2', {}, 'Your printed hardcover'), h('p', {}, `8 × 10 in hardcover, ${proof.page_count} pages`)];
     // a new preview made for extra copies after the book's print files were removed: approve it, then order copies
     if (o.copies?.role === 'reprint_proof') {
@@ -182,9 +189,9 @@ export function gatheringPanel({ proof, orderId, rerender }) {
       out.push(h('div', { class: 'sc-note', dataset: { testid: 'reprint-proof' } }, icon('book'), h('div', {},
         h('strong', {}, 'Your book is already ordered'),
         h('p', {}, `Its print files were removed ${o.copies.retention_days || 60} days after it shipped, as we do for every printed book. This new preview shows your scrapbook as it is now: check every page and approve it, and your extra copies will be printed exactly as shown here.`))),
-      orders.length ? orderList(orders) : null);
+      orders.length ? orderList(orders, gift) : null);
       if (!o.approved) {
-        if (!o.can_order) { out.push(h('div', { class: 'sc-note warn', dataset: { testid: 'order-closed' } }, h('div', {}, h('strong', {}, 'Your Gathering access has ended.'), h('p', {}, 'Copies can no longer be ordered.')))); box.replaceChildren(...out.filter(Boolean)); return; }
+        if (!o.can_order) { out.push(h('div', { class: 'sc-note warn', dataset: { testid: 'order-closed' } }, h('div', {}, h('strong', {}, ENDED), h('p', {}, 'Copies can no longer be ordered.')))); box.replaceChildren(...out.filter(Boolean)); return; }
         if (!o.current || proof.status !== 'proof_ready') { box.replaceChildren(...out.filter(Boolean)); return; }
         const ack = h('input', { type: 'checkbox', id: 'approve-ack', dataset: { testid: 'approve-ack' } });
         const err = h('p', { class: 'sc-error', role: 'alert' });
@@ -206,6 +213,15 @@ export function gatheringPanel({ proof, orderId, rerender }) {
     }
     const sponsoredNote = () => {
       const s = o.sponsored.state, by = deadlineText(o.sponsored.deadline, tzOf(g.id));
+      if (gift) { // Round 8: the recipient's gift (printing and standard shipping included)
+        if (s === 'available' || s === 'redeemed') return h('div', { class: 'sc-note', dataset: { testid: 'sponsored-note' } }, icon('book'), h('div', {},
+          h('strong', {}, 'Your ScrapCasion gift includes this printed hardcover'), h('p', {}, 'Printing and standard shipping are included: there’s nothing to pay for this book.'),
+          s === 'available' && by ? h('p', { dataset: { testid: 'sponsored-deadline' } }, `Approve your final proof and confirm your shipping address by ${by} to receive it.`) : null));
+        return h('div', { class: 'sc-note warn', role: 'note', dataset: { testid: s === 'expired' ? 'sponsored-expired' : 'sponsored-unavailable' } }, h('div', {},
+          h('strong', {}, s === 'expired' ? 'The time to order your gift book has ended.' : 'Your gift book can’t be ordered right now.'),
+          s === 'expired' && by ? h('p', {}, `It could be ordered until ${by}. You haven’t been charged anything.`) : h('p', {}, 'You haven’t been charged anything.'),
+          h('p', {}, coordinator)));
+      }
       if (s === 'available' || s === 'redeemed') return h('div', { class: 'sc-note', dataset: { testid: 'sponsored-note' } }, icon('book'), h('div', {},
         h('strong', {}, `${g.employer_name || 'Your company'} is covering one printed hardcover for you`), h('p', {}, 'There’s nothing to pay for this book.'),
         s === 'available' && by ? h('p', { dataset: { testid: 'sponsored-deadline' } }, `Approve your final proof and confirm your shipping address by ${by} to receive it. The offer ends then for everyone, subscribers included.`) : null));
@@ -222,7 +238,7 @@ export function gatheringPanel({ proof, orderId, rerender }) {
     if (o.first_order_placed) {
       out.push(h('div', { class: 'sc-note', dataset: { testid: 'ordered' } }, icon('check'), h('div', {}, h('strong', {}, 'Your book is ordered'),
         h('p', {}, 'It will be printed exactly as you approved it. We’ll email you with tracking when it ships.'))),
-      orderList(orders));
+      orderList(orders, gift));
       if (o.can_order) {
         // copies from the book's own print files; once those were removed (60 days after shipping) a new preview first
         if (!o.copies || o.copies.state === 'available') out.push(copiesForm(o, o.proof_order_id));
@@ -230,7 +246,7 @@ export function gatheringPanel({ proof, orderId, rerender }) {
       }
       box.replaceChildren(...out.filter(Boolean)); return;
     }
-    if (!o.can_order) { out.push(h('div', { class: 'sc-note warn', dataset: { testid: 'order-closed' } }, h('div', {}, h('strong', {}, 'Your Gathering access has ended.'),
+    if (!o.can_order) { out.push(h('div', { class: 'sc-note warn', dataset: { testid: 'order-closed' } }, h('div', {}, h('strong', {}, ENDED),
       h('p', {}, 'This book can no longer be approved or ordered.')))); box.replaceChildren(...out.filter(Boolean)); return; }
     if (corporate) out.push(sponsoredNote());
     else out.push(h('p', { dataset: { testid: 'price' } }, `${money(o.unit_book_cents)} per copy plus ${money(o.unit_shipping_cents)} standard shipping per copy (contiguous US and Washington, DC).`));
@@ -252,7 +268,8 @@ export function gatheringPanel({ proof, orderId, rerender }) {
     }
     out.push(h('p', { class: 'sc-badge ok', dataset: { testid: 'approved' } }, 'You approved this final proof.'));
     // 2. email confirmation (sponsored books and registration need a confirmed email)
-    if (corporate && !o.email_verified) { out.push(verifyEmailBox(rerender, { intro: 'Before your sponsored book is ordered, we need to confirm your email address. We’ll email you a 6-digit code.' })); box.replaceChildren(...out.filter(Boolean)); return; }
+    const VERIFY_INTRO = `Before your ${gift ? 'gift' : 'sponsored'} book is ordered, we need to confirm your email address. We’ll email you a 6-digit code.`;
+    if (corporate && !o.email_verified) { out.push(verifyEmailBox(rerender, { intro: VERIFY_INTRO })); box.replaceChildren(...out.filter(Boolean)); return; }
     // 3a. corporate: the address confirmation is the print authorization
     if (corporate) {
       if (o.sponsored.state !== 'available') { box.replaceChildren(...out.filter(Boolean)); return; }
@@ -265,7 +282,7 @@ export function gatheringPanel({ proof, orderId, rerender }) {
           const r = await rpc('dc_gathering_place_sponsored', { p_order_id: orderId, p_address: a });
           if (r.ok) { toast('Your book is ordered.'); rerender(); return; }
           go.disabled = false;
-          if (r.reason === 'email_not_verified') { err.textContent = ''; slotS.replaceChildren(verifyEmailBox(() => { slotS.replaceChildren(); go.click(); }, { intro: 'Before your sponsored book is ordered, we need to confirm your email address. We’ll email you a 6-digit code.' })); return; }
+          if (r.reason === 'email_not_verified') { err.textContent = ''; slotS.replaceChildren(verifyEmailBox(() => { slotS.replaceChildren(); go.click(); }, { intro: VERIFY_INTRO })); return; }
           err.textContent = sponsoredRefusal(r, o, coordinator);
           if (['email_claimed', 'expired', 'closed'].includes(r.reason)) go.disabled = true;
           if (['not_active', 'all_claimed'].includes(r.reason)) rerender();

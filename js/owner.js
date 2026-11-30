@@ -701,10 +701,15 @@
     // every physical book order (staff: hardcover_corrections or gatherings scope, checked by the server)
     const po = location.hash.match(/^#\/staff\/orders(?:\/([0-9a-f-]{36}))?$/i);
     if (po && window.DcOrders) return window.DcOrders.route(staffCtx, { gathering: po[1] || null });
+    // Round 8: the administrator's complimentary gifts (dc_admin_comp_gift_*: administrators only, checked by the server)
+    const cg = location.hash.match(/^#\/staff\/gifts(?:\/([0-9a-f-]{36}))?$/i);
+    if (cg && window.DcCompGifts) return window.DcCompGifts.route(staffCtx, { id: cg[1] || null });
     // the staff workspace (DayCasion staff only: every call is refused by the server for anyone else)
     const st = location.hash.match(/^#\/staff(?:\/([0-9a-f-]{36}))?(?:\/(read|draft)(?:\/(\d{1,4}))?)?$/i);
     if (st && window.DcStaff) return Promise.resolve(window.DcStaff.route(staffCtx, { orderId: st[1] || null, view: st[2] || null, page: Number(st[3] || 0) }))
-      .then((v) => { if (!st[1] && window.DcOrders) window.DcOrders.landingLink(); return v; });
+      .then((v) => { if (!st[1] && window.DcOrders) window.DcOrders.landingLink();
+        if (!st[1] && window.DcCompGifts) window.DcCompGifts.landingLink(staffCtx); // Round 8: administrators only (asks the server)
+        return v; });
     // printed-book claims: the customer's own (claims.js) and the staff queue (staffclaims.js; scope checked by the server)
     const sc = location.hash.match(/^#\/staff\/claims(?:\/(order)\/([0-9a-f-]{36})|\/([0-9a-f-]{36}))?$/i);
     if (sc && window.DcStaffClaims) return window.DcStaffClaims.route(staffCtx, { id: sc[3] || null, order: sc[2] || null });

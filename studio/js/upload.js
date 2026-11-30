@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=ef85f76d9d';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=ef85f76d9d';
-import { formatBlock, isGifting } from './formats.js?v=ef85f76d9d';
-import { allowanceInfo } from './standalone.js?v=ef85f76d9d';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=133ae49ed0';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=133ae49ed0';
+import { formatBlock, isGifting, isGift } from './formats.js?v=133ae49ed0';
+import { allowanceInfo } from './standalone.js?v=133ae49ed0';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */
@@ -261,13 +261,15 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   const waitingG = [];
   for (const g of home.gatherings || []) {
     if (!g.can_edit) continue;
-    if (g.project_id) targets.push({ key: g.id, label: `${g.name} scrapbook`, projectId: g.project_id, gathering: g.id });
-    else if (g.open === true && g.member_status === 'active') targets.push({ key: g.id, label: `${g.name} scrapbook`, projectId: null, gathering: g.id, later: true });
+    // Round 8: a ScrapCasion gift's photos go to the recipient's gift scrapbook (the Gathering machinery underneath)
+    const label = isGift(g) ? 'Your ScrapCasion gift scrapbook' : `${g.name} scrapbook`;
+    if (g.project_id) targets.push({ key: g.id, label, projectId: g.project_id, gathering: g.id, gift: isGift(g) });
+    else if (g.open === true && g.member_status === 'active') targets.push({ key: g.id, label, projectId: null, gathering: g.id, later: true, gift: isGift(g) });
     else waitingG.push(g); // kept by a subscription after the Gathering's access ended: its scrapbook is started first
   }
   const waitNotes = waitingG.map((g) => h('div', { class: 'sc-note', role: 'note', dataset: { testid: 'up-start-first' } }, icon('lock'),
-    h('div', {}, h('strong', {}, `${g.name}: start your Gathering scrapbook first`),
-      h('p', {}, 'Open books.daycasion.com/studio on a computer and choose “Start my Gathering scrapbook”. Then you can add photos for it from this phone or any computer.'))));
+    h('div', {}, h('strong', {}, isGift(g) ? 'Start your gift scrapbook first' : `${g.name}: start your Gathering scrapbook first`),
+      h('p', {}, `Open books.daycasion.com/studio on a computer and choose “Start my ${isGift(g) ? 'gift' : 'Gathering'} scrapbook”. Then you can add photos for it from this phone or any computer.`))));
   const intro = phone ? h('p', {}, 'Choose photos on this phone to add them to ScrapCasion. The original photos are uploaded unchanged, for the best print quality.')
     : h('p', {}, 'Add photos from this phone or computer to your ScrapCasion photo library. The original photos are uploaded unchanged, for the best print quality. Then open books.daycasion.com/studio on a computer to put them in your scrapbook.');
   const onComputer = phone ? h('p', { class: 'sc-up-computer', dataset: { testid: 'up-computer' } }, icon('check'),
@@ -284,15 +286,18 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
     main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-narrow sc-up-card', dataset: { testid: 'up-none' } }, h('h1', {}, 'Add photos'),
       ...(waitNotes.length ? waitNotes : [h('p', {}, home.visible ? 'A DayCasion Photo or Video plan, or an open Gathering, is needed to add photos to ScrapCasion Studio.' : 'ScrapCasion Studio isn’t available for your account yet.')]),
       phone ? h('p', {}, 'Invited to a Gathering? Enter the event code from your host.') : null,
+      phone ? h('p', { class: 'sc-small', dataset: { testid: 'up-gift-link' } }, 'Have a gift code? ', h('a', { href: '#/gift' }, 'Redeem a gift')) : null,
       phone ? h('a', { class: 'sc-btn primary wide sc-up-big', href: '#/join', dataset: { testid: 'up-join' } }, 'Join a Gathering')
         : h('a', { class: 'sc-btn wide sc-up-big', href: '#/' }, 'Back to my scrapbooks')), eventsBox || '', ended || '', signOutBig || '');
     return;
   }
   target = targets.find((t) => t.gathering && home.regular === false) || targets[0];
+  const giftTarget = () => !!target?.gift;
 
   // ---- layout ----
   const usage = h('p', { class: 'sc-small sc-muted', dataset: { testid: 'up-usage' }, 'aria-live': 'polite' });
-  const later = h('p', { class: 'sc-small', dataset: { testid: 'up-later' } }, 'Your Gathering scrapbook isn’t started yet. Photos you add now wait in its photo library: start it on a computer at books.daycasion.com/studio when you’re ready.');
+  const later = h('p', { class: 'sc-small', dataset: { testid: 'up-later' } }, ''); // (drawUsage: the gift's or the Gathering's wording)
+  const LATER = (gift) => `Your ${gift ? 'gift' : 'Gathering'} scrapbook isn’t started yet. Photos you add now wait in its photo library: start it on a computer at books.daycasion.com/studio when you’re ready.`;
   const radios = targets.length > 1 ? h('fieldset', { class: 'sc-up-targets' }, h('legend', {}, 'Add photos to'),
     targets.map((t) => h('label', { class: 'sc-check sc-up-target' }, h('input', { type: 'radio', name: 'up-target', value: t.key, checked: t === target, dataset: { testid: `up-target-${t.gathering ? 'gathering' : 'account'}` },
       onchange: () => { target = t; drawUsage(); } }), h('span', {}, t.label)))) : h('p', { class: 'sc-up-to', dataset: { testid: 'up-target' } }, h('strong', {}, 'Adding to: '), target.label);
@@ -303,7 +308,8 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   const list = h('ul', { class: 'sc-up-list', 'aria-label': 'Photos being added', dataset: { testid: 'up-list' } });
   main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-up-card' }, h('h1', {}, 'Add photos'), intro, onComputer || '', ...waitNotes, radios, later, usage, input, pick,
     h('p', { class: 'sc-small sc-muted' }, `${TYPES_TEXT}, up to ${Math.round(maxBytes / 1048576)} MB each. You can choose many photos at once.`), sum, list,
-    phone ? h('p', { class: 'sc-small sc-up-back' }, 'Invited to a Gathering? ', h('a', { href: '#/join', dataset: { testid: 'up-join-link' } }, 'Enter the event code'))
+    phone ? h('p', { class: 'sc-small sc-up-back' }, 'Invited to a Gathering? ', h('a', { href: '#/join', dataset: { testid: 'up-join-link' } }, 'Enter the event code'),
+      ' · Have a gift code? ', h('a', { href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem a gift'))
       : h('p', { class: 'sc-small sc-up-back' }, h('a', { href: '#/' }, 'Back to my scrapbooks'))), eventsBox || '', signOutBig || '');
   drawUsage();
 
@@ -312,10 +318,11 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
     const u = g?.uploads;
     // standalone ScrapCasion (no subscription): its own allowance; none configured: "not available yet" (no picking)
     const sa = !target?.gathering ? allowanceInfo(home) : null;
-    usage.textContent = u && u.applies ? `This Gathering allows ${u.count_limit} photos and ${fmtBytes(u.bytes_limit)}: you’ve used ${u.count} photo${u.count === 1 ? '' : 's'} and ${fmtBytes(u.bytes || 0)}.` : sa ? sa.text : '';
+    usage.textContent = u && u.applies ? `${giftTarget() ? 'Your gift scrapbook allows' : 'This Gathering allows'} ${u.count_limit} photos and ${fmtBytes(u.bytes_limit)}: you’ve used ${u.count} photo${u.count === 1 ? '' : 's'} and ${fmtBytes(u.bytes || 0)}.` : sa ? sa.text : '';
     usage.hidden = !usage.textContent;
     usage.classList.toggle('sc-error', !!(sa && !sa.ok));
     input.disabled = !!(sa && !sa.ok); pick.classList.toggle('disabled', input.disabled); pick.setAttribute('aria-disabled', input.disabled ? 'true' : 'false');
+    later.textContent = LATER(giftTarget());
     later.hidden = !(target?.later && !g?.project_id);
   }
   const quotaText = (msg, it) => {

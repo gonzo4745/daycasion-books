@@ -225,3 +225,6 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 .sc-up-events h2{font-size:1.1rem;margin:0 0 8px}.sc-up-event{padding:8px 0;border-top:1px solid var(--line)}.sc-up-event:first-of-type{border-top:0}
 .sc-format.compact .sc-meet{min-height:44px;align-items:center}.sc-format.compact select{min-height:44px}
 @media (max-width:600px){.sc-format .sc-row{flex-wrap:wrap}.sc-attend .sc-check{min-height:44px}}
+/* Round 8: a ScrapCasion gift (Redeem a gift; the gift's wording on its card) */
+.sc-gift-msg { font-weight: 600; line-height: 1.45; }
+.sc-gift-card h2 { margin-top: 0; }

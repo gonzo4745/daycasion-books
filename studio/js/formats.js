@@ -11,9 +11,9 @@
 // no dedication page yet and can't be previewed (the server's message, DEDICATION_MISSING).
 // The meeting link is shown only when the server gives it (registered attendees only) and only if it is an https link
 // to Zoom (zoom.us, *.zoom.us) or Microsoft Teams (teams.microsoft.com, teams.live.com), opened in a new tab.
-import { h, btn, toast, htmlNode } from './ui.js?v=ef85f76d9d';
-import { rpc } from './api.js?v=ef85f76d9d';
-import { pageBox } from './scrap/catalog.js?v=ef85f76d9d';
+import { h, btn, toast, htmlNode } from './ui.js?v=133ae49ed0';
+import { rpc } from './api.js?v=133ae49ed0';
+import { pageBox } from './scrap/catalog.js?v=133ae49ed0';
 
 export const FORMAT_LABEL = { in_person: 'In person', virtual: 'Virtual', hybrid: 'Hybrid (in person and online)' };
 export const ATTEND_LABEL = { onsite: 'In person (on site)', remote: 'Remotely (online)' };
@@ -55,10 +55,20 @@ export const giftWindowText = (x) => {
     : `You’ll have ${giftDays(x)} days from redeeming your gift (registering with this code) to make and order your book. If it isn’t ordered in time, the gift expires: it can’t be redeemed again or replaced.`;
 };
 export const isGifting = (g) => g?.kind === 'gifting' || g?.format?.kind === 'gifting';
+// Round 8 (Section 5): a ScrapCasion GIFT (the server's `gift: true` with its `gift_message`, on the code check, the join,
+// dc_scrap_home(true) entries, dc_gathering_studio_info and dc_gathering_order_options). It is a gifting program inside,
+// but the recipient sees only the gift: no company, no dedication page, no program or coordinator wording.
+export const isGift = (g) => g?.gift === true;
+export const GIFT_NAME = 'ScrapCasion gift';
+export const GIFT_MESSAGE = 'You\'ve received a ScrapCasion gift! Create your own personalized hardcover scrapbook, with complimentary printing and standard shipping included.';
+/** The wording the recipient is shown: the server's (gift_message) when it gives one. */
+export const giftMessage = (x) => (typeof x?.gift_message === 'string' && x.gift_message.trim() ? x.gift_message.trim() : GIFT_MESSAGE);
+export const GIFT_HELP = 'If you need help, please contact info@daycasion.com.';
 /** "Work anniversary" / the program's own occasion name. */
 export const occasionText = (x) => x?.occasion_label || OCCASION_LABEL[x?.occasion] || 'Corporate Gifting';
 /** The line under a Gathering's name: the event date, or (Corporate Gifting) the program and occasion. */
 export function headLine(g) {
+  if (isGift(g)) return 'Your personalized hardcover scrapbook';
   if (isGifting(g)) {
     const f = g.format || g;
     return `Corporate Gifting · ${occasionText(f)}${f.program_date ? ` · ${dayText(f.program_date)}` : ''}`;
@@ -88,6 +98,8 @@ export function meetingLink(raw, { testid = 'meeting-link' } = {}) {
 /** A sentence about the format (or the gifting program) for the join screens; null for nothing to say. */
 export function formatIntro(info) {
   if (!info) return null;
+  if (isGift(info)) return h('div', { dataset: { testid: 'join-format' } }, h('p', { class: 'sc-gift-msg', dataset: { testid: 'gift-message' } }, giftMessage(info)),
+    h('p', { class: 'sc-small sc-muted', dataset: { testid: 'gift-window' } }, giftWindowText(info)));
   if (info.kind === 'gifting') return h('p', { dataset: { testid: 'join-format' } }, `Corporate Gifting · ${occasionText(info)}. Your company is giving you a printed hardcover: registering redeems your gift. ${giftWindowText(info)}`);
   const f = info.format;
   if (f === 'virtual') return h('p', { dataset: { testid: 'join-format' } }, 'This is a virtual event: it takes place online. Once you’ve joined, the meeting link is on your Gathering in ScrapCasion Studio.');
@@ -155,6 +167,9 @@ function attendanceBlock(g, f, compact, where, redraw) {
 /** Corporate Gifting: the program, the recipient's window and the dedication page's text, READ-ONLY (Round 5: the
  *  company sets the occasion line and the message; the recipient can't change them here). */
 function giftingParts(g, f, compact, where) {
+  // a ScrapCasion gift: the gift's own wording and the recipient's window (no program, occasion line or dedication page)
+  if (isGift(g)) return [h('p', { class: 'sc-small sc-gift-msg', dataset: { testid: `${where}-gift-message` } }, giftMessage(g)),
+    compact ? null : h('p', { class: 'sc-small sc-muted', dataset: { testid: `${where}-gift-window` } }, giftWindowText(g))];
   const title = g.dedication?.title || occasionText(f);
   const line = g.dedication ? g.dedication.date_text : (f.occasion_line || dedicationDate(f.program_date));
   const out = [h('p', { class: 'sc-small', dataset: { testid: `${where}-gifting` } }, `Corporate Gifting program: ${occasionText(f)}.`)];
@@ -178,7 +193,7 @@ export const DEDICATION_MISSING = "Your company's dedication page isn't ready ye
 /** A corporate event / Corporate Gifting book whose dedication page can't be made yet (no company name): the server
  * sends `dedication: null`. A database without Section 4 sends no `dedication` key at all (no dedication pages), so
  * nothing is missing there (the preview stays available, as before Round 4; the server still checks). */
-export const dedicationMissing = (x) => !!x && x.event_type === 'corporate' && 'dedication' in x && !x.dedication;
+export const dedicationMissing = (x) => !!x && !isGift(x) && x.event_type === 'corporate' && 'dedication' in x && !x.dedication;
 
 // ---- the dedication page (an approximation of the book engine's dedication.mjs for the editor) --------------------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -220,12 +235,14 @@ export function dedicationMini(d, width) {
  *  (max_editable_pages 49); family Gatherings 80 of their own. */
 export function pageCap(ginfo) {
   if (!ginfo) return null;
+  // a ScrapCasion gift: 50 pages after the cover, all the recipient's own (no dedication page)
+  if (isGift(ginfo)) { const n = Number(ginfo.max_editable_pages) || Number(ginfo.max_pages) || 50; return { max: n, editable: n, ded: false, corporate: false, gift: true }; }
   const corporate = ginfo.event_type === 'corporate' || !!ginfo.dedication;
   const max = Number(ginfo.max_pages) || null;
   const editable = Number(ginfo.max_editable_pages) || (max ? max - (corporate ? 1 : 0) : null);
   return editable ? { max: max || editable + (corporate ? 1 : 0), editable, ded: !!ginfo.dedication, corporate } : null;
 }
 /** The page-limit message (the server's wording). */
-export const capMessage = (c) => (c.corporate
+export const capMessage = (c) => (c.gift ? `Your gift scrapbook can have up to ${c.editable} pages after the cover.` : c.corporate
   ? `A company-sponsored scrapbook can have up to ${c.editable} pages after the cover (it prints ${c.max} pages: your company’s dedication page comes first).`
   : `A Gathering scrapbook can have up to ${c.max} pages after the cover.`);

@@ -23,7 +23,9 @@
     invoice_split: 'Invoice split into a deposit (+ balance)', invoice_plan_void: 'Deposit plan cancelled (voided)', attendance_set: 'Attendance changed (hybrid)',
     recipient_line_set: 'Recipient occasion line set', gift_redemption_forfeited: 'Gift expired (not ordered in time; the credit is not returned)',
     // Round 7
-    gift_reinstated: 'Gift reinstated by the administrator (verified DayCasion error)', order_cancelled: 'Order cancelled by the administrator (before printing)' };
+    gift_reinstated: 'Gift reinstated by the administrator (verified DayCasion error)', order_cancelled: 'Order cancelled by the administrator (before printing)',
+    // Round 8
+    complimentary_gift_issued: 'Complimentary gift issued (administrator waiver)', complimentary_gift_revoked: 'Complimentary gift code revoked' };
   // Round 7: why staff removed someone (required) and the internal-only label of every per-person list
   const REMOVAL = { organizer_request: 'At the organizer\'s request', unauthorized_participation: 'Unauthorized participation', terms_violation: 'Terms of Use violation' };
   const INTERNAL = 'Internal — DayCasion staff only';
@@ -292,7 +294,9 @@
       el('p', { class: 'muted', text: 'Hosted events whose attendees make their own private scrapbook in ScrapCasion Studio on the web. Create a Gathering, authorize it to issue its event code, then give the code to the host.' }),
       r.data.enabled ? null : el('p', { class: 'small', text: 'Gatherings aren\'t open to customers yet: only events marked as test events can be joined.' }),
       el('p', { class: 'small' }, el('a', { href: '#/staff/orders', 'data-testid': 'staff-orders', text: 'Physical book orders' }), ' (every printed book, with payment, printing and tracking) · ',
-        el('a', { href: '#/staff/claims', 'data-testid': 'staff-claims-list', text: 'Printed-book claims' })),
+        el('a', { href: '#/staff/claims', 'data-testid': 'staff-claims-list', text: 'Printed-book claims' }), ' · ',
+        // Round 8: the administrator's complimentary gifts (compgifts.js; not listed here: each is its own program)
+        el('a', { href: '#/staff/gifts', 'data-testid': 'staff-gifts-list', text: 'Complimentary Gifts' })),
       events.length ? el('ul', { class: 'reqbooks', 'data-testid': 'g-list' }, events.map(row)) : el('p', { text: 'No Gatherings yet.' })),
     el('section', { class: 'card', 'data-testid': 'g-gift-section' }, el('h2', { text: 'Corporate Gifting programs' }),
       el('p', { class: 'muted', text: 'A company sponsors a hardcover scrapbook for each recipient (birthdays, work anniversaries, retirements, holidays, recognition) without hosting an event: no event date, no format, no hosting fee. Recipients register with the program\'s code; each one\'s access starts when they register.' }),
@@ -594,6 +598,10 @@
     const history = (g.history || []).map((e) => el('li', {}, el('span', { class: 'small muted', text: when(e.at) }), ' ',
       el('span', { text: `${ACTION[e.action] || e.action}${e.actor === 'admin' ? ' (DayCasion)' : e.actor === 'system' ? ' (automatic)' : ''}${e.action === 'status' && e.details?.status ? `: ${e.details.status}` : ''}${e.details?.day ? `: day ${e.details.day}` : ''}${e.action === 'attendee_removed' && e.details?.reason ? `: ${REMOVAL[e.details.reason] || e.details.reason}` : ''}${(e.action === 'attendee_removed' || e.action === 'gift_reinstated') && e.details?.note ? ` (${e.details.note})` : ''}` })));
     X.show(X.page(back(),
+      // Round 8: a complimentary gift's program (reached from an order or a link): its code, revocation and details are on
+      // the Complimentary Gifts page; recipient removal and reinstatement stay here
+      g.complimentary ? el('section', { class: 'card', 'data-testid': 'g-complimentary' }, el('p', {}, 'This is a complimentary gift. Its code, status and revocation are on the ',
+        el('a', { href: `#/staff/gifts/${g.id}`, 'data-testid': 'g-complimentary-link', text: 'Complimentary Gifts page' }), '. Its settings can\'t be changed here.')) : null,
       el('section', { class: 'card', 'data-sec': 'summary' }, el('h1', {}, g.name, gift ? el('span', { class: 'stag gift', 'data-testid': 'g-gifting-badge', text: 'Corporate Gifting' }) : null),
         g.host_name ? el('p', { class: 'muted', text: `Host: ${g.host_name}` }) : null, dl, hybridNote,
         el('div', { class: 'actions' }, buttons), authWhy),

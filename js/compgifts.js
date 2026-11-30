@@ -1,0 +1,288 @@
+/* books.daycasion.com staff workspace, Round 8 (Section 5): Complimentary Gifts (DayCasion ADMINISTRATORS only). Routes
+ * #/staff/gifts (issue a gift, every gift with filters and counts) and #/staff/gifts/<gift id> (one gift: its code, dates,
+ * recipient, scrapbook, book, tracking, RPI cost, copies, history; revoke an unredeemed code). Each gift is one
+ * personalized ScrapCasion hardcover (up to 50 pages, printing and standard shipping included) redeemable ONCE with its
+ * GIFT-XXXX-XXXX code until it expires; it is funded by the administrator's audited waiver: no invoice, no payment, no
+ * revenue. Every call goes to dc_admin_comp_gift_issue / dc_admin_comp_gifts / dc_admin_comp_gift_revoke, which refuse
+ * everyone who isn't an administrator ("This area is for DayCasion administrators."); this page then shows only that
+ * refusal. Only these functions return the code, so it can be copied again later. No browser dialogs are used. */
+(function () {
+  'use strict';
+  if (window.DC_FRAMED) return;
+  let X = null, seq = 0;
+  const state = { status: '', q: '' };
+  const DENIED = 'This area is for DayCasion administrators.';
+  const STATUS = { issued: 'Issued (not redeemed)', redeemed: 'Redeemed', expired: 'Expired', fulfilled: 'Fulfilled (shipped)', revoked: 'Revoked' };
+  const FILTERS = [['', 'Every gift'], ['issued', 'Issued (not redeemed)'], ['redeemed', 'Redeemed'], ['expired', 'Expired'], ['fulfilled', 'Fulfilled (shipped)'], ['revoked', 'Revoked']];
+  const ORDER = { approved: 'Approved', queued: 'Preparing print files', generating: 'Preparing print files', print_ready: 'Ready for the printer', submitted: 'At the printer',
+    in_production: 'Being printed', shipped: 'Shipped', cancelled: 'Cancelled', refunded: 'Refunded', failed: 'Failed' };
+  const STATE = { in_progress: 'In progress (not ordered yet)', ordered: 'Book ordered', forfeited: 'Expired (not ordered in time)' };
+  const ACTION = { complimentary_gift_issued: 'Gift issued (administrator waiver)', complimentary_gift_revoked: 'Code revoked', sponsorship_active: 'Book funded (waiver)',
+    sponsorship_inactive: 'Funding inactive', joined: 'Redeemed (recipient registered)', scrapbook_started: 'Scrapbook started', sponsored_redeemed: 'Gift book ordered',
+    reminder_queued: 'Reminder email queued', gift_redemption_forfeited: 'Expired (book not ordered in time)', attendee_removed: 'Recipient access removed',
+    gift_reinstated: 'Gift reinstated (verified DayCasion error)', order_cancelled: 'Order cancelled before printing', cleaned_up: 'Scrapbook removed after the deadline',
+    retained_subscriber: 'Kept (subscriber)', order_released: 'Held book released to printing', staff_alerted: 'DayCasion support alerted' };
+  const MESSAGE = 'You\'ve received a ScrapCasion gift! Create your own personalized hardcover scrapbook, with complimentary printing and standard shipping included.';
+  const el = (...a) => X.el(...a);
+  const usd = (n) => (n == null || n === '' || Number.isNaN(Number(n)) ? null : `$${Number(n).toFixed(2)}`);
+  const cents = (c) => (c == null ? '' : `$${(Number(c) / 100).toFixed(2)}`);
+  const when = (iso, tz) => (iso ? new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: tz || undefined, timeZoneName: tz ? 'short' : undefined }) : '');
+  const day = (iso, tz) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: tz || undefined }) : '');
+  /** The last day of a window that ends at `iso` (midnight after it, in the program's time zone). */
+  const lastDay = (iso, tz) => (iso ? day(new Date(Date.parse(iso) - 1000).toISOString(), tz) : '');
+  const denied = (r) => r && (r.status === 401 || r.status === 403 || (r.data && r.data.message) === DENIED || r.data?.code === '42501');
+  const loading = () => X.show(X.page(el('div', { class: 'center' }, el('div', { class: 'spinner', role: 'status', 'aria-label': 'Loading' }))));
+  const tag = (s) => el('span', { class: `stag cgs-${s}`, 'data-testid': 'cg-status', text: STATUS[s] || s });
+  const siteUrl = () => (window.DcBooks?.CFG?.siteUrl || `${location.origin}/`).replace(/\/?$/, '/');
+  const redeemUrl = (code) => `${siteUrl()}studio/#/gift${code ? `/${code}` : ''}`;
+  const backline = () => el('p', { class: 'backline' }, el('a', { class: 'backlink', href: '#/staff', text: 'Book Revision Requests' }), ' · ',
+    el('a', { class: 'backlink', href: '#/staff/gatherings', text: 'Gatherings' }), ' · ', el('a', { class: 'backlink', href: '#/staff/orders', 'data-testid': 'cg-orders-link', text: 'Physical book orders' }));
+  function refusal(text) {
+    X.show(X.page(el('section', { class: 'card narrow', 'data-testid': 'cg-denied' }, el('h1', { text: 'Complimentary Gifts' }), el('p', { text }),
+      el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/', text: 'My Keepsakes' })))));
+  }
+  function problem(title, text) {
+    X.show(X.page(backline(), el('section', { class: 'card', 'data-testid': 'cg-problem' }, el('h1', { text: title }), el('p', { class: 'muted', text }),
+      el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/staff/gifts', text: 'Complimentary Gifts' })))));
+  }
+
+  function route(ctx, { id }) {
+    X = ctx; seq++;
+    document.querySelectorAll('dialog[open]').forEach((d) => { d.dataset.force = '1'; d.close(); d.remove(); });
+    document.title = 'Complimentary Gifts · DayCasion administration';
+    return id ? detail(id) : list();
+  }
+
+  // ------------------------------------------------------------ copying (the clipboard, else the text selected to copy)
+  async function copyText(text, status) {
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      const t = el('textarea', { class: 'cg-offscreen', 'aria-hidden': 'true' }); t.value = text; document.body.append(t); t.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      t.remove();
+    }
+    if (status) status.textContent = ok ? 'Copied.' : 'Select the code and copy it (Ctrl+C or ⌘C).';
+    return ok;
+  }
+  const codeBox = (code, testid) => {
+    const status = el('span', { class: 'small muted', role: 'status', 'data-testid': `${testid}-copied` });
+    return el('div', { class: 'cg-codebox' }, el('code', { class: 'cg-code', 'data-testid': testid, text: code }),
+      el('button', { type: 'button', class: 'btn secondary gsmall', text: 'Copy code', 'data-testid': `${testid}-copy`, onclick: () => copyText(code, status) }), status);
+  };
+  /** The print-friendly gift card (the page prints only this card while it is shown) and its text to copy. */
+  function giftCard(g, message) {
+    const by = day(g.expires_at, g.program?.time_zone);
+    const text = `${message}\n\nYour gift code: ${g.code}\nRedeem it by ${by} at ${redeemUrl()} (choose “Redeem a gift”), or open ${redeemUrl(g.code)}\nQuestions? info@daycasion.com`;
+    const status = el('span', { class: 'small muted', role: 'status', 'data-testid': 'cg-card-copied' });
+    return el('div', { class: 'cg-cardwrap' },
+      el('div', { class: 'cgcard', 'data-testid': 'cg-card' }, el('p', { class: 'cgcard-msg', text: message }),
+        el('p', { class: 'cgcard-label', text: 'Your gift code' }), el('p', { class: 'cgcard-code', text: g.code }),
+        el('p', { class: 'cgcard-how', text: `Redeem it by ${by} at ${redeemUrl()} — choose “Redeem a gift” and enter the code.` }),
+        el('p', { class: 'cgcard-help', text: 'Questions? info@daycasion.com' })),
+      el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn secondary', text: 'Copy the card text', 'data-testid': 'cg-copy-card', onclick: () => copyText(text, status) }), status),
+      el('p', { class: 'small muted', text: 'To print the card, print this page (only the card is printed).' }));
+  }
+
+  // ------------------------------------------------------------ an in-page dialog with a required note
+  function ask({ title, text = [], noteLabel, ok, run, missing }) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const dlg = el('dialog', { class: 'dlg staff gmodal', 'aria-labelledby': 'cg-h', 'data-testid': 'cg-modal', closedby: 'none' });
+      const note = el('textarea', { rows: 3, maxlength: 500, id: 'cg-mnote', 'data-testid': 'cg-modal-note' });
+      const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'cg-modal-error' });
+      const okBtn = el('button', { type: 'submit', class: 'btn danger', text: ok, 'data-testid': 'cg-modal-ok' });
+      const cancelBtn = el('button', { type: 'button', class: 'btn secondary', text: 'Keep the code', 'data-testid': 'cg-modal-cancel', onclick: () => done(null) });
+      const done = (v) => { finished = true; dlg.close(); dlg.remove(); resolve(v); };
+      const form = el('form', { class: 'inner gform', novalidate: true, onsubmit: async (e) => {
+        e.preventDefault(); err.textContent = '';
+        if (!note.value.trim()) { err.textContent = missing; note.focus(); return; }
+        okBtn.disabled = true; cancelBtn.disabled = true; okBtn.textContent = 'Working…';
+        let res; try { res = await run(note.value.trim()); } catch (e2) { res = { error: 'That didn\'t work. Please try again.' }; }
+        okBtn.disabled = false; cancelBtn.disabled = false; okBtn.textContent = ok;
+        if (res && res.error) { err.textContent = res.error; return; }
+        done(res);
+      } }, ...text.filter(Boolean).map((t) => el('p', { text: t })),
+      el('label', { class: 'field', for: 'cg-mnote' }, el('span', { class: 'flabel', text: noteLabel }), note), err, el('div', { class: 'actions' }, cancelBtn, okBtn));
+      dlg.append(el('div', { class: 'dhead' }, el('h2', { id: 'cg-h', text: title })), form);
+      dlg.addEventListener('cancel', (e) => e.preventDefault());
+      dlg.addEventListener('close', () => { if (!finished && !dlg.dataset.force && dlg.isConnected) dlg.showModal(); });
+      document.body.append(dlg); dlg.showModal(); note.focus();
+    });
+  }
+  async function revoke(g) {
+    const res = await ask({ title: 'Revoke this gift code?', ok: 'Revoke the code', noteLabel: 'Why it is revoked (kept in the gift\'s history)',
+      missing: 'Enter a note: why this gift code is being revoked.',
+      text: [`${g.code}${g.reference ? ` (${g.reference})` : ''}: not redeemed.`, 'The code stops working at once: anyone who enters it is told it is no longer valid. This can\'t be undone (issue a new gift instead).'],
+      run: async (note) => { const x = await X.rpc('dc_admin_comp_gift_revoke', { p_gift_id: g.gift_id, p_note: note });
+        return x.ok ? { data: x.data } : { error: X.plainErr(x, 'The code couldn\'t be revoked. Please try again.') }; } });
+    if (!res) return;
+    const y = window.scrollY; await detail(g.gift_id, true); window.scrollTo(0, y);
+    document.querySelector('[data-testid=cg-detail-status]')?.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------ the page: issue, counts, filters, list
+  async function list(keepIssued) {
+    const my = seq;
+    if (!keepIssued) loading();
+    const f = { limit: 500 };
+    if (state.status) f.status = state.status;
+    if (state.q.trim()) f.q = state.q.trim();
+    const r = await X.rpc('dc_admin_comp_gifts', { p_filter: f });
+    if (my !== seq) return;
+    if (denied(r)) return refusal(DENIED);
+    if (!r.ok) return problem('We couldn\'t load the gifts', X.plainErr(r, 'Please try again.'));
+    const d = r.data, c = d.counts || {}, message = d.recipient_message || MESSAGE;
+    // issue a gift
+    const ref = el('input', { type: 'text', id: 'cg-ref', maxlength: 120, 'data-testid': 'cg-ref', autocomplete: 'off' });
+    const note = el('textarea', { id: 'cg-note', rows: 2, maxlength: 500, 'data-testid': 'cg-note' });
+    const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'cg-issue-error' });
+    const issued = el('div', { 'data-testid': 'cg-issued-slot' });
+    const btn = el('button', { type: 'submit', class: 'btn', text: 'Issue a gift', 'data-testid': 'cg-issue' });
+    const form = el('form', { class: 'gform', novalidate: true, 'data-testid': 'cg-issue-form', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = '';
+      if (ref.value.trim().length > 120) { err.textContent = 'Use up to 120 characters for the reference.'; return; }
+      if (note.value.trim().length > 500) { err.textContent = 'Use up to 500 characters for the note.'; return; }
+      btn.disabled = true; btn.textContent = 'Issuing…';
+      const x = await X.rpc('dc_admin_comp_gift_issue', { p_reference: ref.value.trim() || null, p_note: note.value.trim() || null });
+      btn.disabled = false; btn.textContent = 'Issue a gift';
+      if (denied(x)) return refusal(DENIED);
+      if (!x.ok) { err.textContent = X.plainErr(x, 'The gift couldn\'t be issued. Please try again.'); return; }
+      ref.value = ''; note.value = '';
+      showIssued(x.data, message);
+      await list(true);
+    } },
+    el('div', { class: 'grow2' }, el('label', { class: 'field', for: 'cg-ref' }, el('span', { class: 'flabel', text: 'Internal reference (optional)' }), ref),
+      el('label', { class: 'field', for: 'cg-note' }, el('span', { class: 'flabel', text: 'Note (optional, internal)' }), note)),
+    el('p', { class: 'small muted', text: 'The reference and note are for DayCasion only: the recipient never sees them. No recipient name or email is needed.' }), err,
+    el('div', { class: 'actions' }, btn));
+    // counts, filters, list
+    const count = (k, label) => el('div', { class: 'cg-count' }, el('strong', { 'data-testid': `cg-count-${k}`, text: String(c[k] ?? 0) }), el('span', { class: 'small muted', text: label }));
+    const sel = el('select', { 'data-testid': 'cg-filter-status', 'aria-label': 'Status', onchange: () => { state.status = sel.value; seq++; list(true); } },
+      FILTERS.map(([v, t]) => el('option', { value: v, text: t, selected: state.status === v })));
+    const q = el('input', { type: 'search', 'data-testid': 'cg-q', 'aria-label': 'Search by code, reference, note or recipient email', placeholder: 'Code, reference, note or email', value: state.q });
+    const filters = el('form', { class: 'gform pofilters cg-filters', 'data-testid': 'cg-filters', onsubmit: (e) => { e.preventDefault(); state.q = q.value; seq++; list(true); } },
+      el('label', { class: 'field' }, el('span', { class: 'flabel', text: 'Status' }), sel),
+      el('label', { class: 'field' }, el('span', { class: 'flabel', text: 'Search' }), q),
+      el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'btn secondary', text: 'Search', 'data-testid': 'cg-search' }),
+        state.q || state.status ? el('button', { type: 'button', class: 'btn secondary', text: 'Clear', 'data-testid': 'cg-clear', onclick: () => { state.q = ''; state.status = ''; seq++; list(true); } }) : null));
+    const items = d.items || [];
+    const row = (g) => el('tr', { 'data-testid': 'cg-row', 'data-id': g.gift_id, 'data-status': g.status },
+      el('td', { text: when(g.issued_at) }),
+      el('td', {}, el('code', { class: 'cg-code-sm', 'data-testid': 'cg-row-code', text: g.code })),
+      el('td', { text: g.reference || '—' }),
+      el('td', {}, tag(g.status)),
+      el('td', { class: 'small', 'data-testid': 'cg-row-recipient', text: g.recipient ? (g.recipient.account_deleted ? '(account deleted)' : g.recipient.email || '') : '—' }),
+      el('td', { class: 'small', text: g.order ? `${ORDER[g.order.status] || g.order.status}${g.order.tracking?.number ? ` · ${g.order.tracking.number}` : ''}` : g.redemption ? STATE[g.redemption.state] || g.redemption.state : '—' }),
+      el('td', { class: 'small', text: g.redemption?.access_ends_at ? `Order by ${lastDay(g.redemption.access_ends_at, g.program?.time_zone)}` : g.status === 'revoked' ? '' : `${g.code_expired ? 'Code expired' : 'Redeem by'} ${day(g.expires_at, g.program?.time_zone)}` }),
+      el('td', {}, el('a', { class: 'btn secondary gsmall', href: `#/staff/gifts/${g.gift_id}`, 'data-testid': 'cg-open', text: 'Details' })));
+    const content = [
+      el('section', { class: 'card', 'data-testid': 'cg-page' }, el('h1', { text: 'Complimentary Gifts' }),
+        el('p', { class: 'muted', text: `Administrator only. Each gift is one personalized ScrapCasion hardcover (up to 50 pages, printing and standard shipping included), redeemable once with its code within ${d.code_valid_months || 12} months. It is funded by your waiver: no invoice, no payment and no revenue. Extra copies are paid by the recipient as usual.` }),
+        el('p', { class: `small ${d.live_printing ? 'err' : ''}`, 'data-testid': 'cg-printing', text: d.live_printing ? 'Printing: LIVE (complimentary.live_printing is on): gift books are printed and shipped.'
+          : 'Printing: RPI sandbox (complimentary.live_printing is off): gift books are validated by the printer but not printed or shipped.' }),
+        el('h2', { text: 'Issue a gift' }), form, issued),
+      el('section', { class: 'card', 'data-testid': 'cg-list' }, el('h2', { text: 'Gifts' }),
+        el('div', { class: 'cg-counts', 'data-testid': 'cg-counts' }, count('total', 'issued in all'), count('issued', 'not redeemed'), count('redeemed', 'redeemed'),
+          count('expired', 'expired'), count('fulfilled', 'fulfilled'), count('revoked', 'revoked'), count('books_ordered', 'books ordered')),
+        filters,
+        el('p', { class: 'small muted', 'data-testid': 'cg-shown', text: `${items.length} gift${items.length === 1 ? '' : 's'} shown${d.total > items.length ? ` (the newest ${items.length} of ${d.total})` : ''}.` }),
+        items.length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'cg-table' },
+          el('thead', {}, el('tr', {}, ['Issued', 'Code', 'Reference', 'Status', 'Recipient', 'Book', 'Date', ''].map((t) => el('th', { text: t })))),
+          el('tbody', {}, items.map(row)))) : el('p', { class: 'muted', 'data-testid': 'cg-empty', text: state.status || state.q ? 'No gifts match these filters.' : 'No gifts issued yet.' })),
+    ];
+    // a gift just issued stays shown above the list while the list redraws
+    const keep = keepIssued ? document.querySelector('[data-testid=cg-issued]') : null;
+    X.refreshShow(X.page(backline(), ...content));
+    if (keep) document.querySelector('[data-testid=cg-issued-slot]')?.replaceChildren(keep);
+    if (keepIssued && keepIssued !== true) document.querySelector(`[data-testid=${keepIssued}]`)?.focus();
+  }
+  function showIssued(g, message) {
+    const slot = document.querySelector('[data-testid=cg-issued-slot]'); if (!slot) return;
+    slot.replaceChildren(el('div', { class: 'cg-issued', 'data-testid': 'cg-issued', role: 'status' },
+      el('h3', { text: 'Gift issued' }), el('p', { class: 'small', text: `Valid until ${day(g.expires_at, g.program?.time_zone)}. You can copy the code again from the gift's details at any time.` }),
+      codeBox(g.code, 'cg-new-code'), giftCard(g, message),
+      el('p', {}, el('a', { href: `#/staff/gifts/${g.gift_id}`, 'data-testid': 'cg-new-open', text: 'Open this gift' }))));
+  }
+
+  // ------------------------------------------------------------ one gift
+  async function detail(id, keep) {
+    const my = seq;
+    if (!keep) loading();
+    const r = await X.rpc('dc_admin_comp_gifts', { p_filter: { gift_id: id } });
+    if (my !== seq) return;
+    if (denied(r)) return refusal(DENIED);
+    if (!r.ok) return problem('We couldn\'t load this gift', X.plainErr(r, 'Please try again.'));
+    const g = (r.data.items || [])[0];
+    if (!g) return problem('This gift isn\'t available', 'It may have been removed, or the link is wrong.');
+    const tz = g.program?.time_zone, o = g.order, red = g.redemption;
+    const row = (k, v, testid) => (v === null || v === undefined || v === '' ? null : [el('dt', { text: k }), el('dd', { 'data-testid': testid || null }, v)]);
+    const expiredWhy = g.status === 'expired' ? (red ? 'Expired: the book wasn\'t ordered in time' : 'Expired: the code wasn\'t redeemed in time') : null;
+    const dates = el('dl', { class: 'cg-dl', 'data-testid': 'cg-d-dates' }, ...[
+      row('Issued', `${when(g.issued_at, tz)}${g.issued_by?.email ? ` by ${g.issued_by.email}` : ''}`, 'cg-d-issued'),
+      row('Code valid until', `${when(g.expires_at, tz)}${g.code_expired ? ' (passed)' : ''}`, 'cg-d-expires'),
+      row('Redeemed', g.redeemed_at ? when(g.redeemed_at, tz) : 'Not yet', 'cg-d-redeemed'),
+      row('Completion deadline', red?.access_ends_at ? `Ordered by the end of ${lastDay(red.access_ends_at, tz)} (the scrapbook is removed after ${when(red.cleanup_at, tz)} if the book wasn't ordered)` : null, 'cg-d-deadline'),
+      row('Revoked', g.revoked_at ? `${when(g.revoked_at, tz)}${g.revoked_by?.email ? ` by ${g.revoked_by.email}` : ''}${g.revoke_note ? `: ${g.revoke_note}` : ''}` : null, 'cg-d-revoked'),
+      row('Reference', g.reference, 'cg-d-reference'), row('Note', g.note, 'cg-d-note'),
+    ].flat().filter(Boolean));
+    const recipient = el('dl', { class: 'cg-dl', 'data-testid': 'cg-d-recipient' }, ...[
+      row('Recipient', g.recipient ? (g.recipient.account_deleted ? '(account deleted)' : g.recipient.email) : 'Not redeemed yet', 'cg-d-email'),
+      row('Gift', red ? `${STATE[red.state] || red.state}${red.member_status && red.member_status !== 'active' ? ` · access ${red.member_status}` : ''}${red.reinstated_at ? ` · reinstated ${when(red.reinstated_at, tz)}` : ''}` : null, 'cg-d-state'),
+      row('Scrapbook', g.scrapbook ? `“${g.scrapbook.title}” · ${g.scrapbook.page_count} page${g.scrapbook.page_count === 1 ? '' : 's'} · edited ${when(g.scrapbook.updated_at, tz)}` : red ? 'Not started' : null, 'cg-d-scrapbook'),
+    ].flat().filter(Boolean));
+    const cost = (x) => { const p = x?.pricing; if (!p) return null;
+      const parts = [['items', p.itemsTotal], ['shipping', p.shippingTotal], ['taxes', p.taxesTotal]].map(([k, v]) => (usd(v) ? `${k} ${usd(v)}` : null)).filter(Boolean);
+      return `${usd(p.orderTotal) || '—'}${parts.length ? ` (${parts.join(', ')})` : ''}${p.currency && p.currency !== 'USD' ? ` ${p.currency}` : ''}${x.selectedShipping?.methodName ? ` · ${x.selectedShipping.methodName}` : ''}`; };
+    const book = o ? el('dl', { class: 'cg-dl', 'data-testid': 'cg-d-order' }, ...[
+      row('Gift book', `${ORDER[o.status] || o.status} · ${o.pages} pages · ordered ${when(o.placed_at, tz)}`, 'cg-d-order-status'),
+      row('Printer', `RPI ${o.environment || 'sandbox'}${o.livemode ? ' (live)' : ' (test: not printed or shipped)'}${o.vendor_order_id ? ` · order ${o.vendor_order_id}` : ''}${o.shipment_status ? ` · ${o.shipment_status}` : ''}`, 'cg-d-printer'),
+      row('Tracking', o.tracking && (o.tracking.number || o.tracking.url) ? el('span', {}, o.tracking.url ? el('a', { href: o.tracking.url, target: '_blank', rel: 'noopener noreferrer', text: o.tracking.number || 'Track the parcel' }) : o.tracking.number,
+        o.tracking.carrier ? ` (${o.tracking.carrier})` : '') : null, 'cg-d-tracking'),
+      row('Shipped', o.shipped_at ? when(o.shipped_at, tz) : null), row('Delivered', o.delivered_at ? `${when(o.delivered_at, tz)} (recorded from tracking)` : null),
+      row('RPI cost', cost(o.cost) || 'Not reported by RPI yet', 'cg-d-cost'),
+      row('Print files', o.print_files_removed_at ? `Removed ${when(o.print_files_removed_at, tz)}` : null),
+    ].flat().filter(Boolean)) : null;
+    const copies = (g.copies || []).length ? el('div', { class: 'gtable-wrap' }, el('table', { class: 'gtable', 'data-testid': 'cg-d-copies' },
+      el('thead', {}, el('tr', {}, ['Date', 'Kind', 'Copies', 'Status', 'Paid by the recipient', 'Printer', 'RPI cost'].map((t) => el('th', { text: t })))),
+      el('tbody', {}, g.copies.map((x) => el('tr', { 'data-testid': 'cg-d-copy' }, el('td', { text: when(x.created_at, tz) }), el('td', { text: x.kind === 'replacement' ? 'Replacement' : 'Extra copies' }),
+        el('td', { text: String(x.quantity ?? 1) }), el('td', { text: ORDER[x.status] || x.status }), el('td', { text: x.paid_cents != null ? `${cents(x.paid_cents)}${x.livemode ? '' : ' (test)'}` : '—' }),
+        el('td', { text: `RPI ${x.environment || 'sandbox'}` }), el('td', { text: cost(x.cost) || '—' })))))) : el('p', { class: 'small muted', text: 'No extra copies.' });
+    const waiver = g.waiver ? el('p', { class: 'small', 'data-testid': 'cg-d-waiver', text: `Funded by the administrator's waiver (${g.waiver.quantity} book${g.waiver.quantity === 1 ? '' : 's'}): ${g.waiver.waived_by?.email || 'administrator'}, ${when(g.waiver.waived_at, tz)}. No invoice, no payment, no revenue.` }) : null;
+    const history = el('ul', { class: 'cg-history', 'data-testid': 'cg-d-history' }, (g.history || []).map((e) => el('li', { 'data-testid': 'cg-d-event', 'data-action': e.action },
+      el('span', { class: 'small muted', text: when(e.at, tz) }), ' ',
+      el('span', { text: `${ACTION[e.action] || e.action}${e.actor === 'admin' ? ` (${e.actor_email || 'administrator'})` : e.actor === 'system' ? ' (automatic)' : ''}${e.details?.note ? `: ${e.details.note}` : ''}` }))));
+    const canRevoke = !g.revoked_at && !red && !g.recipient;
+    X.show(X.page(el('p', { class: 'backline' }, el('a', { class: 'backlink', href: '#/staff/gifts', 'data-testid': 'cg-back', text: 'Complimentary Gifts' })),
+      el('section', { class: 'card', 'data-testid': 'cg-detail', 'data-id': g.gift_id },
+        el('h1', {}, 'Complimentary gift ', el('span', { tabindex: '-1', 'data-testid': 'cg-detail-status' }, tag(g.status))),
+        expiredWhy ? el('p', { class: 'small', 'data-testid': 'cg-d-expired-why', text: expiredWhy }) : null,
+        codeBox(g.code, 'cg-d-code'), dates,
+        canRevoke ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', text: 'Revoke this code', 'data-testid': 'cg-revoke', onclick: () => revoke(g) })) : null,
+        !canRevoke && !g.revoked_at ? el('p', { class: 'small muted', 'data-testid': 'cg-no-revoke', text: 'This gift has been redeemed, so its code can\'t be revoked. To end the recipient\'s access, use “Remove access” on the gift\'s program page.' }) : null,
+        red ? el('p', { class: 'small' }, el('a', { href: `#/staff/gatherings/${g.gathering_id}`, 'data-testid': 'cg-program-link', text: 'Recipient access (remove or reinstate)' })) : null),
+      el('section', { class: 'card' }, el('h2', { text: 'Recipient and scrapbook' }), recipient),
+      el('section', { class: 'card' }, el('h2', { text: 'Book and copies' }), book || el('p', { class: 'muted', 'data-testid': 'cg-d-no-order', text: 'The gift book hasn\'t been ordered yet.' }),
+        el('h3', { text: 'Extra copies (paid by the recipient)' }), copies, waiver),
+      el('section', { class: 'card' }, el('h2', { text: 'Card' }), giftCard(g, r.data.recipient_message || MESSAGE)),
+      el('section', { class: 'card' }, el('h2', { text: 'History' }), history)));
+    document.title = `${g.code} · Complimentary Gifts · DayCasion administration`;
+  }
+
+  // the staff landing page links here for administrators only (the server decides: anyone else is refused, no link)
+  let probing = false;
+  async function landingLink(ctx) {
+    if (ctx) X = ctx;
+    if (probing || document.querySelector('[data-testid=staff-gifts]') || !X) return;
+    const after = document.querySelector('[data-testid=staff-claims]') || document.querySelector('[data-testid=staff-orders]');
+    if (!after) return;
+    probing = true;
+    const r = await X.rpc('dc_admin_comp_gifts', { p_filter: { limit: 1 } }).catch(() => null);
+    probing = false;
+    const a = document.querySelector('[data-testid=staff-claims]') || document.querySelector('[data-testid=staff-orders]');
+    if (!r || !r.ok || !a || document.querySelector('[data-testid=staff-gifts]')) return;
+    a.closest('p').after(el('p', { class: 'small' }, el('a', { href: '#/staff/gifts', 'data-testid': 'staff-gifts', text: 'Complimentary Gifts' }),
+      ' (administrator: issue, copy and revoke complimentary ScrapCasion gift codes)'));
+  }
+  window.DcCompGifts = { route, landingLink };
+})();

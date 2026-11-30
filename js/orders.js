@@ -13,9 +13,10 @@
   'use strict';
   if (window.DC_FRAMED) return;
   let X = null, seq = 0;
-  const state = { product: '', status: '', event: '', mode: '' };
+  const state = { product: '', status: '', event: '', mode: '', comp: '' };
   const events = new Map(); // every event seen so far: id -> { name, is_test } (the event filter's choices)
-  const TYPE = { gathering_sponsored: 'Gathering: sponsored hardcover', gathering_copies: 'Gathering: extra copies', gathering_book: 'Gathering: family book',
+  // Round 8: an administrator's complimentary gift book (dc_admin_physical_orders type complimentary_gift; no payment, no revenue)
+  const TYPE = { complimentary_gift: 'Complimentary gift hardcover', gathering_sponsored: 'Gathering: sponsored hardcover', gathering_copies: 'Gathering: extra copies', gathering_book: 'Gathering: family book',
     scrapbook: 'ScrapCasion scrapbook', keepsake_hardcover: 'Keepsakes hardcover', keepsake_softcover: 'Keepsakes softcover' };
   const STATUS = { queued: 'Preparing print files', generating: 'Preparing print files', print_ready: 'Ready for the printer', submitted: 'At the printer',
     in_production: 'Being printed', shipped: 'Shipped', cancelled: 'Cancelled', refunded: 'Refunded', failed: 'Failed' };
@@ -70,9 +71,10 @@
   }
 
   // ------------------------------------------------------------ the list
-  const payText = (p) => {
+  const payText = (p, i) => {
     if (!p || p.status === 'none') return 'Not paid';
     const mode = p.livemode === false ? ' · test' : p.livemode ? ' · live' : '';
+    if (p.status === 'sponsored' && i?.complimentary) return `Complimentary: no charge, no revenue${mode}`;
     if (p.status === 'sponsored') return `Employer (sponsored)${mode}`;
     if (p.status === 'paid') return `Paid ${usd(p.total_cents)}${mode}`;
     if (p.status === 'partially_refunded') return `Paid ${usd(p.total_cents)}, ${usd(p.refunded_cents)} refunded${mode}`;
@@ -95,6 +97,7 @@
     const f = { limit: 500, offset };
     if (['problems', 'stuck', 'held'].includes(state.status)) f.only_problems = true; else if (state.status) f.status = state.status;
     if (state.event && state.event !== 'none') f.gathering_id = state.event;
+    if (state.comp) f.complimentary = state.comp === 'yes'; // Round 8 (server filter)
     return X.rpc('dc_admin_physical_orders', { p_filter: f });
   }
   async function view(keep, focus) {
@@ -117,7 +120,8 @@
     if (state.event && state.event !== 'none' && !events.has(state.event)) evOpts.push([state.event, 'This event']);
     const filters = el('form', { class: 'gform pofilters', 'data-testid': 'po-filters', onsubmit: (e) => e.preventDefault() },
       select('product', 'po-product', 'Product', [['', 'Every product'], ...Object.entries(TYPE)]), select('status', 'po-status', 'Status', FILTER_STATUS),
-      select('event', 'po-event', 'Event', evOpts), select('mode', 'po-mode', 'Live or test', [['', 'Live and test'], ['live', 'Live only'], ['test', 'Test only']]));
+      select('event', 'po-event', 'Event', evOpts), select('mode', 'po-mode', 'Live or test', [['', 'Live and test'], ['live', 'Live only'], ['test', 'Test only']]),
+      select('comp', 'po-comp', 'Complimentary gifts', [['', 'Every order'], ['yes', 'Complimentary gifts only'], ['no', 'Not complimentary']]));
     const draw = () => {
       const list = filtered(items);
       const more = items.length < total ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn secondary', text: 'Show more', 'data-testid': 'po-more',
@@ -139,13 +143,15 @@
         el('td', { text: when(i.created_at) }),
         el('td', {}, el('div', { text: i.customer || '(account deleted)' }), i.email && i.email !== i.customer ? el('div', { class: 'small muted', text: i.email }) : null),
         el('td', {}, el('div', { text: TYPE[i.type] || i.type }), el('div', { class: 'small muted', text: [i.format, i.pages ? `${i.pages} pages` : null, i.title || null].filter(Boolean).join(' · ') })),
-        el('td', { text: i.event ? `${i.event.name}${i.event.is_test ? ' (test event)' : ''}` : '—' }),
+        el('td', {}, i.event?.complimentary ? el('a', { href: `#/staff/gifts/${i.event.id}`, 'data-testid': 'po-gift-link', text: 'Complimentary gift' })
+          : i.event ? `${i.event.name}${i.event.is_test ? ' (test event)' : ''}` : '—'),
         el('td', { text: String(i.quantity ?? 1) }),
-        el('td', { class: 'small', 'data-testid': 'po-pay', text: payText(i.payment) }),
+        el('td', { class: 'small', 'data-testid': 'po-pay', text: payText(i.payment, i) }),
         el('td', {}, el('div', { 'data-testid': 'po-status', text: statusText(i) }), details.map((x) => el('div', { class: 'small muted', text: x }))),
         el('td', { class: 'small', 'data-testid': 'po-tracking' }, t && (t.number || t.url) ? [t.url ? el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', text: t.number || 'Track the parcel' })
           : el('span', { text: t.number }), t.carrier ? el('div', { class: 'muted', text: t.carrier }) : null] : '—'),
-        el('td', { 'data-testid': 'po-flags' }, [i.flags?.failed && !held(i) ? tag('Failed', 'not_applied') : null, i.flags?.stuck ? tag('Stuck', 'not_applied') : null,
+        el('td', { 'data-testid': 'po-flags' }, [i.complimentary ? el('span', { class: 'stag comp', 'data-testid': 'po-comp-badge', text: 'Complimentary' }) : null,
+          i.flags?.failed && !held(i) ? tag('Failed', 'not_applied') : null, i.flags?.stuck ? tag('Stuck', 'not_applied') : null,
           held(i) ? tag('Held: partial refund', 'not_applied') : null, i.flags?.test ? tag('Test') : null,
           // printed-book claims (staffclaims.js): an open one is flagged; any claim links to the order's claims
           i.flags?.claim_open && i.claim_id ? el('a', { href: `#/staff/claims/${i.claim_id}`, class: 'stag not_applied', 'data-testid': 'po-claim', text: 'Open claim' })

@@ -10,7 +10,7 @@
 //    is fixed. A save the server refuses (4xx) is handled the same way (the changes stay in this browser, the page is
 //    named, the next change tries again); a photo that is no longer available can be taken out of its frame.
 //    Lost connections and server errors are retried as before.
-import { rpc } from './api.js?v=ef85f76d9d';
+import { rpc } from './api.js?v=133ae49ed0';
 
 const JOURNAL = (id) => `scrapcasion-unsaved-${id}`;
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
