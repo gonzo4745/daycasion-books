@@ -250,3 +250,64 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 .sc-new-acct .sc-small{margin:8px 0 0}
 .sc-codes-head{margin-top:18px}
 .sc-up-card a.sc-btn:not(.primary){color:var(--navy);text-decoration:none}
+/* Signed-out landing page (ScrapCasion Studio by DayCasion): header, headline + entries (computers: side by side,
+   everything on the first screen at 1440 x 900; phones: headline, then Sign in / Create an account, then the code
+   entries), sample pages, how it works, footer. Any number of sample pages fits both the fan and the gallery. */
+.sc-lp{min-height:100vh;background:radial-gradient(1200px 520px at 12% -8%,#FDECEE 0,rgba(253,236,238,0) 70%),var(--cream);color:var(--ink)}
+.sc-lp-top{display:flex;align-items:center;gap:14px;max-width:1360px;margin:0 auto;padding:16px 40px}
+.sc-lp-logo{display:block;line-height:0}.sc-lp-logo img{height:34px;width:auto}
+.sc-lp-product{padding-left:14px;border-left:1px solid #D9D1C4;font-weight:700;font-size:18px;color:var(--navy);white-space:nowrap}.sc-lp-product em{font-style:normal;color:#B3343D}
+.sc-lp-toplink{margin-left:auto;font-weight:600;color:var(--navy);text-decoration:none}.sc-lp-toplink:hover{text-decoration:underline}
+.sc-lp-main{max-width:1360px;margin:0 auto;padding:4px 40px 0}
+.sc-lp-hero{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"intro" "entries" "media";gap:20px 56px;align-items:start}
+.sc-lp-intro{grid-area:intro;max-width:640px}.sc-lp .sc-landing{grid-area:entries;justify-self:center}.sc-lp-media{grid-area:media;min-width:0}
+.sc-lp-eyebrow{margin:6px 0 10px;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#B3343D}
+.sc-lp h1{font-size:clamp(28px,3.3vw,48px);line-height:1.08;letter-spacing:-.02em;margin:0;color:var(--navy)}
+.sc-lp h1 span{display:inline}.sc-lp h1 .sc-lp-accent{color:#B3343D}
+.sc-lp-lead{font-size:18px;line-height:1.55;color:#3E4256;margin:16px 0 0;max-width:560px}.sc-lp-lead+.sc-lp-lead{margin-top:10px}
+.sc-lp-points{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-width:560px}
+.sc-lp-points li{display:flex;gap:10px;align-items:flex-start;font-size:15.5px;line-height:1.45;color:var(--ink)}
+.sc-lp-tick{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--coral-soft);color:#8E2430;font-size:13px;font-weight:700;margin-top:1px}
+.sc-lp-fan{display:none}
+.sc-lp-signin-title{margin:0 0 6px;font-size:22px}
+.sc-lp .sc-signin{box-shadow:0 2px 4px rgba(10,22,64,.05),0 12px 32px rgba(10,22,64,.08)}
+.sc-lp .sc-join-card .sc-btn{min-height:44px;border-color:var(--navy);color:var(--navy);font-weight:600}
+.sc-lp .sc-gift-card .sc-btn{background:#B3343D;border-color:#B3343D;color:#fff}.sc-lp .sc-gift-card .sc-btn:hover:not(:disabled){background:#962A32;border-color:#962A32}
+.sc-lp-gallery{margin:64px 0 0;text-align:center}
+.sc-lp-gallery h2,.sc-lp-how h2{font-size:clamp(22px,2.4vw,30px);margin:0 0 8px}
+.sc-lp-gallery>p{max-width:620px;margin:0 auto 26px;font-size:16px}
+.sc-lp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,264px));justify-content:center;gap:28px}
+.sc-lp-shot{margin:0}.sc-lp-shot img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;background:#fff;border-radius:6px;box-shadow:0 2px 6px rgba(10,22,64,.08),0 14px 30px rgba(10,22,64,.12)}
+.sc-lp-shot figcaption{margin-top:12px;font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--navy)}
+.sc-lp-how{margin:64px auto 0;max-width:1080px;text-align:center}
+.sc-lp-steps{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;counter-reset:step;text-align:left}
+.sc-lp-steps li{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px 22px 20px;counter-increment:step}
+.sc-lp-steps li::before{content:counter(step);display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700}
+.sc-lp-steps h3{font-size:17px;margin:12px 0 6px}.sc-lp-steps p{margin:0;color:#4A4E60;font-size:15px;line-height:1.5}
+.sc-lp-soon{margin:22px auto 0;font-size:14.5px}
+.sc-lp-foot{margin-top:64px;border-top:1px solid var(--line);padding:28px 40px 40px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:#4A4E60;font-size:14px}
+.sc-lp-foot img{height:30px;width:auto;display:block}.sc-lp-foot p{margin:0}
+.sc-lp-foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px}.sc-lp-foot a{color:var(--navy)}
+@media (min-width:900px){.sc-lp .sc-landing{grid-template-columns:372px 320px}}
+@media (min-width:1200px){
+  .sc-lp-hero{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"intro entries" "media entries";padding-top:18px}
+  .sc-lp .sc-landing{justify-self:end}
+  .sc-lp h1 span{display:block}
+  .sc-lp-lead{font-size:17px;line-height:1.5}.sc-lp-lead+.sc-lp-lead{margin-top:8px}
+  .sc-lp-fan{display:flex;padding:30px 0 0 8px}
+  .sc-lp-page{width:190px;height:auto;aspect-ratio:4/5;background:#fff;border:5px solid #fff;border-radius:4px;box-shadow:0 3px 8px rgba(10,22,64,.10),0 16px 34px rgba(10,22,64,.16);margin-right:-26px;transform:rotate(-5deg)}
+  .sc-lp-page:nth-child(even){transform:rotate(4deg) translateY(16px);position:relative;z-index:1}
+  .sc-lp-page:last-child{margin-right:0}
+  .sc-lp-media{display:flex;flex-direction:column;gap:6px}
+}
+@media (max-width:899px){.sc-lp-steps{grid-template-columns:minmax(0,1fr)}.sc-lp-intro{max-width:none}}
+@media (max-width:600px){
+  .sc-lp-top{padding:12px 16px;gap:10px}.sc-lp-logo img{height:26px}.sc-lp-product{font-size:15px;padding-left:10px}.sc-lp-toplink{display:none}
+  .sc-lp-main{padding:0 16px}.sc-lp-hero{gap:16px}
+  .sc-lp-eyebrow{font-size:11.5px;margin:4px 0 6px}.sc-lp h1{font-size:26px}
+  .sc-lp-lead{font-size:14.5px;line-height:1.45;margin-top:10px}.sc-lp-lead+.sc-lp-lead{margin-top:6px}
+  .sc-lp .sc-signin{padding:18px}
+  .sc-lp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .sc-lp-gallery,.sc-lp-how{margin-top:44px}.sc-lp-gallery>p{font-size:15px}
+  .sc-lp-foot{padding:24px 16px 32px}
+}

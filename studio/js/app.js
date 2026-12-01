@@ -15,17 +15,17 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered here in the Studio (gorder.js); every other scrapbook keeps the app's
 // approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=cad355c011';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=1bbc0b0a2e';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, publicRpc, ApiError, TERMS_STATEMENT } from './api.js?v=cad355c011';
-import { Doc } from './doc.js?v=cad355c011';
-import { renderPage, baseCss } from './scrap/scene.js?v=cad355c011';
-import { pageBox } from './scrap/catalog.js?v=cad355c011';
-import { viewPath } from './assets.js?v=cad355c011';
-import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=cad355c011'; // Account page; Gathering status/explanations
+  updatePassword, publicRpc, ApiError, TERMS_STATEMENT } from './api.js?v=1bbc0b0a2e';
+import { Doc } from './doc.js?v=1bbc0b0a2e';
+import { renderPage, baseCss } from './scrap/scene.js?v=1bbc0b0a2e';
+import { pageBox } from './scrap/catalog.js?v=1bbc0b0a2e';
+import { viewPath } from './assets.js?v=1bbc0b0a2e';
+import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=1bbc0b0a2e'; // Account page; Gathering status/explanations
 // Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page; standalone
-import { formatIntro, attendanceChoice, formatBlock, headLine, isGifting, ATTEND_NEEDED, giftWindowText, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=cad355c011';
-import { standaloneHomeNote, standaloneOn, windowNote, standaloneWindow } from './standalone.js?v=cad355c011';
+import { formatIntro, attendanceChoice, formatBlock, headLine, isGifting, ATTEND_NEEDED, giftWindowText, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=1bbc0b0a2e';
+import { standaloneHomeNote, standaloneOn, windowNote, standaloneWindow } from './standalone.js?v=1bbc0b0a2e';
 
 export const ASSET = (p) => `assets/${p}`;
 /** Assets for pages drawn on screen (canvas, thumbnails): large raster files come as screen copies (assets.js viewPath). */
@@ -180,10 +180,11 @@ function signInView(message, { joining = null } = {}) {
       await joinNow({ termsDone: true });
     } else if (pendingJoin) await joinNow(); else route();
   } },
-  logo(), h('h1', {}, 'ScrapCasion Studio'),
+  // the landing page carries the page's h1 (the headline); the form is its "Sign in" section
+  joining ? [logo(), h('h1', {}, 'ScrapCasion Studio')] : h('h2', { class: 'sc-lp-signin-title' }, 'Sign in'),
   joining ? [h('p', { class: 'sc-muted' }, giftJoin() ? 'Sign in with your DayCasion email and password to redeem your gift.' : `Sign in with your DayCasion email and password to join ${joining}.`), formatIntro(pendingJoin?.info)]
     : isPhone() ? h('p', { class: 'sc-muted', dataset: { testid: 'signin-phone' } }, 'Add photos from this phone for your scrapbooks. Sign in with your DayCasion email and password.')
-      : h('p', { class: 'sc-muted' }, 'Design scrapbooks with your DayCasion memories. Sign in with your DayCasion email and password.'),
+      : h('p', { class: 'sc-muted' }, 'Already have a DayCasion account? Sign in with your DayCasion email and password.'),
   h('label', { for: 'email' }, 'Email'), email, h('label', { for: 'password' }, 'Password'), pass,
   attend ? attend.el : null, termsLabel, h('label', { class: 'sc-check' }, keep, ` Keep me signed in on ${DEVICE()}`), err, go,
   h('p', { class: 'sc-small' }, h('a', { href: '#/forgot', dataset: { testid: 'forgot' } }, 'Forgot your password?')),
@@ -196,7 +197,70 @@ function signInView(message, { joining = null } = {}) {
     h('p', { class: 'sc-muted' }, 'Invited to a Gathering, or given a registration code by your company? Enter the code to get started. No app needed.'),
     btn('Enter a registration code', () => { location.hash = '#/join'; }, { kind: 'wide', testid: 'join-start' }));
   // computers: Sign in / Create an account on the left, the two code entries on the right; phones: one column
-  centered(h('div', { class: 'sc-landing' }, form, h('div', { class: 'sc-landing-codes' }, giftCard(), join)));
+  landingView(h('div', { class: 'sc-landing' }, form, h('div', { class: 'sc-landing-codes' }, giftCard(), join)));
+}
+
+// ---- The signed-out landing page (books.daycasion.com/studio/): "ScrapCasion Studio by DayCasion", what the Studio
+// makes, sample pages, how to start, and the entries above (Sign in, Create an account, Redeem Your Gift, Enter a
+// registration code) next to the headline on computers and right under it on phones. Wording reflects today's access
+// (standalone ScrapCasion is off): gift recipients and Gathering guests start with their code; everyone else sees that
+// ScrapCasion for everyone is coming soon. Sample pages are self-hosted (CSP img-src 'self'), 600 px and 1200 px WebP.
+const DAYCASION = 'https://daycasion.com/';
+/** Sample pages (portrait, 4:5). `hero`: one of the overlapping pages beside the headline on computers. Add a page by
+ *  adding its two WebP files (studio/img/<id>-600.webp, -1200.webp) and an entry here; both layouts take any number. */
+export const LANDING_SAMPLES = [
+  { id: 'sample-wedding-just-married', label: 'Wedding', hero: true,
+    alt: 'Sample wedding scrapbook page, “Just Married”: two photos of a couple with a vintage car, rings, champagne, a wedding cake and a floral arch' },
+  { id: 'sample-travel-wanderlust', label: 'Travel', hero: true,
+    alt: 'Sample travel scrapbook page, “Wanderlust: go see the world”: a vineyard and a sunset beach with the Eiffel Tower, a gondola, Santorini and a signpost' },
+  { id: 'sample-newborn-welcome', label: 'New baby', hero: true,
+    alt: 'Sample new-baby scrapbook page, “Welcome Little One”: a mother holding her newborn with a mobile, a teddy bear, booties and alphabet blocks' },
+  { id: 'sample-wedding-happily-ever-after', label: 'Wedding',
+    alt: 'Sample wedding scrapbook page, “Happily ever after”: a couple in a gold frame with rings, roses, doves and their names and date' },
+];
+// loading / sizes / srcset are set before src (attributes go on in this order), so nothing is fetched before it is near
+const sampleImg = (s, sizes, cls) => h('img', { loading: 'lazy', decoding: 'async', class: cls, width: 480, height: 600, sizes,
+  srcset: `img/${s.id}-600.webp 481w, img/${s.id}-1200.webp 961w`, src: `img/${s.id}-600.webp`, alt: s.alt });
+const tick = () => h('span', { class: 'sc-lp-tick', 'aria-hidden': 'true' }, '✓');
+function landingView(entries) {
+  const hero = LANDING_SAMPLES.filter((s) => s.hero);
+  $app.replaceChildren(h('div', { class: 'sc-lp', dataset: { testid: 'landing' } },
+    h('header', { class: 'sc-lp-top' },
+      h('a', { class: 'sc-lp-logo', href: DAYCASION, 'aria-label': 'DayCasion home' }, h('img', { src: '../images/logo.png', alt: 'DayCasion', width: 160, height: 40 })),
+      h('span', { class: 'sc-lp-product' }, 'ScrapCasion ', h('em', {}, 'Studio')),
+      h('a', { class: 'sc-lp-toplink', href: DAYCASION }, 'DayCasion.com')),
+    h('main', { class: 'sc-lp-main' },
+      h('section', { class: 'sc-lp-hero', 'aria-labelledby': 'sc-lp-title' },
+        h('div', { class: 'sc-lp-intro' },
+          h('p', { class: 'sc-lp-eyebrow' }, 'ScrapCasion Studio by DayCasion'),
+          h('h1', { id: 'sc-lp-title' }, h('span', {}, 'Your memories.'), ' ', h('span', {}, 'Your creativity.'), ' ', h('span', { class: 'sc-lp-accent' }, 'Your scrapbook.')),
+          h('p', { class: 'sc-lp-lead' }, 'ScrapCasion is your personal digital scrapbooking studio. Bring your favorite photos and memories to life using beautiful backgrounds, stickers, frames, lettering and creative designs.'),
+          h('p', { class: 'sc-lp-lead' }, 'Create your scrapbook on your computer and turn your finished creation into a professionally printed hardcover keepsake you’ll treasure for years to come.')),
+        entries,
+        h('div', { class: 'sc-lp-media' },
+          h('ul', { class: 'sc-lp-points' },
+            h('li', {}, tick(), 'Your own photos on every page, printed and bound as a hardcover keepsake'),
+            h('li', {}, tick(), 'Over 1,300 design elements to make every page your own'),
+            h('li', {}, tick(), 'Received a gift or invited to a Gathering? No app download or subscription required')),
+          h('div', { class: `sc-lp-fan n${hero.length}`, 'aria-hidden': 'true' }, ...hero.map((s) => sampleImg(s, '(min-width: 1200px) 200px, 0px', 'sc-lp-page'))))),
+      h('section', { class: 'sc-lp-gallery', 'aria-labelledby': 'sc-lp-gallery-title' },
+        h('h2', { id: 'sc-lp-gallery-title' }, 'Every story deserves its own pages'),
+        h('p', { class: 'sc-muted' }, 'Weddings, travels, new arrivals and every celebration in between. These sample pages show what the Studio’s elements can do with your photos.'),
+        h('div', { class: 'sc-lp-grid' }, ...LANDING_SAMPLES.map((s) => h('figure', { class: 'sc-lp-shot' },
+          sampleImg(s, '(min-width: 1200px) 270px, (min-width: 700px) 30vw, 45vw', ''), h('figcaption', {}, s.label))))),
+      h('section', { class: 'sc-lp-how', 'aria-labelledby': 'sc-lp-how-title' },
+        h('h2', { id: 'sc-lp-how-title' }, 'How it works'),
+        h('ol', { class: 'sc-lp-steps' },
+          h('li', {}, h('h3', {}, 'Start with your code'), h('p', {}, 'Redeem your ScrapCasion gift or enter your Gathering registration code, then sign in or create your free DayCasion account.')),
+          h('li', {}, h('h3', {}, 'Design your pages'), h('p', {}, 'Add your photos and decorate each page with stickers, frames, backgrounds, textures and lettering. The editor works best on a computer.')),
+          h('li', {}, h('h3', {}, 'Hold it in your hands'), h('p', {}, 'Review a preview of every page, then approve and order your printed hardcover.'))),
+        h('p', { class: 'sc-lp-soon sc-muted', dataset: { testid: 'landing-soon' } }, 'ScrapCasion for everyone is coming soon. Today, the Studio is open to gift recipients and to guests with a registration code.'))),
+    h('footer', { class: 'sc-lp-foot' },
+      h('a', { href: DAYCASION, 'aria-label': 'DayCasion home' }, h('img', { src: '../images/logo.png', alt: 'DayCasion', width: 128, height: 32, loading: 'lazy' })),
+      h('p', {}, 'ScrapCasion Studio is part of DayCasion, your personal life-story, biography and memory platform.'),
+      h('nav', { 'aria-label': 'DayCasion links' }, h('a', { href: DAYCASION }, 'DayCasion.com'), legalLink('terms.html', 'Terms of Use'), legalLink('privacy.html', 'Privacy Policy'),
+        legalLink('support.html', 'Support'), h('a', { href: 'mailto:info@daycasion.com' }, 'info@daycasion.com')))));
+  window.scrollTo(0, 0);
 }
 onSignOut((m) => { state.home = home = null; stopWidthWatch(); signInView(m); }); // a pending join survives an expired sign-in (signOutNow clears it)
 
@@ -261,7 +325,7 @@ async function joinNow({ termsDone = false } = {}) {
     const r = await rpc('dc_gathering_join', pendingJoin.attendance && hybridJoin() ? { p_code: code, p_attendance: pendingJoin.attendance } : { p_code: code });
     if (needsTerms(r) && !termsDone) { termsView(); return; } // an existing account that hasn't accepted the current Terms
     if (r?.needs_email_verification) {
-      const { verifyEmailBox } = await import('./gorder.js?v=cad355c011');
+      const { verifyEmailBox } = await import('./gorder.js?v=1bbc0b0a2e');
       centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'join-verify' } }, logo(), h('h1', {}, info?.name || 'Join a Gathering'),
         verifyEmailBox(() => joinNow(), { intro: giftJoin() ? 'To redeem your gift, please confirm your email address first. We’ll email you a 6-digit code.' : 'To join, please confirm your email address first. We’ll email you a 6-digit code.' })));
       return;
@@ -281,7 +345,7 @@ let welcomeNext = false;
 const takeWelcome = () => { const w = welcomeNext; welcomeNext = false; return w; };
 function welcomeNow() { welcomeNext = true; if (location.hash !== '#/') location.hash = '#/'; else route(); }
 async function newAccountVerifyView() {
-  const { verifyEmailBox } = await import('./gorder.js?v=cad355c011');
+  const { verifyEmailBox } = await import('./gorder.js?v=1bbc0b0a2e');
   centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'new-verify' } }, logo(), h('h1', {}, 'Confirm your email'),
     h('p', { class: 'sc-muted' }, 'Your DayCasion account is created. One more step: confirm your email address.'),
     verifyEmailBox(() => welcomeNow(), { intro: 'We’ll email you a 6-digit code. A confirmed email is needed to redeem a gift or a registration code.' }),
@@ -630,7 +694,7 @@ async function phoneView() {
   const at = location.hash, hit = PHONE_ELSEWHERE.find(([re]) => re.test(at));
   const note = hit ? `${hit[1]} available on a computer: open books.daycasion.com/studio on a desktop or laptop. On this phone you can add photos.` : '';
   if (at !== '#/upload') { history.replaceState(null, '', location.pathname + location.search + '#/upload'); current = location.hash; }
-  const { uploadView } = await import('./upload.js?v=cad355c011');
+  const { uploadView } = await import('./upload.js?v=1bbc0b0a2e');
   return uploadView($app, { signOutNow, phone: true, note, explain: endedGatherings, welcome: takeWelcome() });
 }
 
@@ -660,12 +724,12 @@ export async function route() {
   }
   if (isPhone()) return phoneView(); // phones: only Add photos (any other address says where it is)
   if (location.hash === '#/account') return accountView($app); // Account: who you are, plan, Gatherings, delete (phones and computers)
-  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=cad355c011'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
+  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=1bbc0b0a2e'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=cad355c011'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=1bbc0b0a2e'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) return needsComputerView(m[1]); // explained (never a silent redirect); opens once the window qualifies
-    const { editorView } = await import('./editor.js?v=cad355c011'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=1bbc0b0a2e'); return editorView(m[1], $app);
   }
   return homeView();
 }
