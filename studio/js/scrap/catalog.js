@@ -1,6 +1,12 @@
 // ScrapCasion design catalog: page geometry, fonts, colours, background patterns, frames and shapes. Shared,
 // unchanged, by ScrapCasion Studio (the editor, in the browser) and the book worker (print rendering), so a design
 // means the same thing everywhere. Pure data and pure functions (no DOM, no Node APIs).
+// Library expansion (studio-assets): extra shapes and photo frames (decor.mjs), extra patterns (patterns_ext.mjs) and the
+// raster textures and full-page backgrounds generated from the asset manifest (library_data.mjs) are APPENDED to the
+// original lists below; every original key keeps its exact meaning.
+import { DECOR_SHAPES, DECOR_FRAMES } from './decor.js?v=f11af8de20';
+import { PATTERNS_EXT } from './patterns_ext.js?v=f11af8de20';
+import { LIB_TEXTURES, LIB_BACKGROUNDS } from './library_data.js?v=f11af8de20';
 
 // Geometry in points (72 per inch). Interior pages: 8 x 10 in trim + 0.125 in bleed (RPI 8 x 10 ImageWrap hardcover,
 // as Keepsakes). The cover is the front panel of RPI's cover template: 8.25 x 10.25 in board area, 0.75 in wrap
@@ -81,6 +87,7 @@ export const PATTERNS = [
   { key: 'paws', label: 'Paw prints', tile: 84 },
   { key: 'snow', label: 'Snowflakes', tile: 80 },
   { key: 'balloons', label: 'Balloons', tile: 96 },
+  ...PATTERNS_EXT.map(({ key, label, cat, tile }) => ({ key, label, cat, tile })),
 ];
 export const PATTERN_KEYS = new Set(PATTERNS.map((p) => p.key));
 // Paper textures (photographic tiles, 300 ppi): assets/scrap/textures/<key>.jpg
@@ -93,8 +100,12 @@ export const TEXTURES = [
   { key: 'watercolor-green', label: 'Green watercolour', tileIn: 0 },
   { key: 'chalkboard', label: 'Chalkboard', tileIn: 0 },
   { key: 'cork', label: 'Cork board', tileIn: 4 },
+  ...LIB_TEXTURES,
 ];
 export const TEXTURE_KEYS = new Set(TEXTURES.map((t) => t.key));
+// Full-page vector backgrounds: assets/scrap/backgrounds/<key>.svg (page data bg.art)
+export const BACKGROUNDS = LIB_BACKGROUNDS;
+export const BACKGROUND_KEYS = new Set(BACKGROUNDS.map((b) => b.key));
 
 const n = (v) => +(+v).toFixed(2);
 /** An SVG tile (markup) for a pattern, `fg` on transparent (the page colour shows through). */
@@ -132,7 +143,7 @@ export function patternSvg(key, fg) {
     case 'paws': body = paw(20, 22, 16, -20) + paw(62, 62, 16, 20); break;
     case 'snow': body = flake(20, 20, 9) + flake(60, 60, 6); break;
     case 'balloons': body = balloon(24, 24, 24) + balloon(72, 66, 20); break;
-    default: return null;
+    default: { const x = PATTERNS_EXT.find((q) => q.key === key); if (!x) return null; body = x.body(c); }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${t}" height="${t}" viewBox="0 0 ${t} ${t}">${body}</svg>`;
 }
@@ -151,6 +162,7 @@ export const FRAMES = [
   { key: 'circle', label: 'Circle' },
   { key: 'heart', label: 'Heart' },
   { key: 'stamp', label: 'Postage stamp' },
+  ...DECOR_FRAMES.map(({ key, label, cat }) => ({ key, label, cat })),
 ];
 export const FRAME_KEYS = new Set(FRAMES.map((f) => f.key));
 
@@ -161,6 +173,7 @@ export const SHAPES = [
   { key: 'tag', label: 'Gift tag' }, { key: 'badge', label: 'Scalloped badge' }, { key: 'star', label: 'Star' },
   { key: 'heart', label: 'Heart' }, { key: 'bubble', label: 'Speech bubble' }, { key: 'arrow', label: 'Arrow' },
   { key: 'line', label: 'Line' }, { key: 'dashes', label: 'Dashed line' }, { key: 'washi', label: 'Washi tape strip' },
+  ...DECOR_SHAPES.map(({ key, label, cat, aspect }) => ({ key, label, cat, aspect })),
 ];
 export const SHAPE_KEYS = new Set(SHAPES.map((s) => s.key));
 

@@ -9,9 +9,9 @@
 // the number of photos (photo_limit null: only storage is shown); each scrapbook has 45 days from its creation to be
 // completed and ordered (dc_scrap_home(true) projects: standalone_ends_at; "Complete and order by <date>"); after that
 // (no plan) editing, previews and checkout are refused with the server's message (STANDALONE_ENDED).
-import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=7416575c10';
-import { rpc, authed, ApiError } from './api.js?v=7416575c10';
-import { addressForm } from './gorder.js?v=7416575c10';
+import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=f11af8de20';
+import { rpc, authed, ApiError } from './api.js?v=f11af8de20';
+import { addressForm } from './gorder.js?v=f11af8de20';
 
 const fmtBytes = (b) => (!b ? '0 MB' : b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace(/\.0$/, '')} GB` : `${Math.max(0.1, b / 1048576).toFixed(1).replace(/\.0$/, '')} MB`);
 /** Standalone ScrapCasion is switched on and this account may use it. */

@@ -1,15 +1,16 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=7416575c10';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=7416575c10';
-import { Doc } from './doc.js?v=7416575c10';
-import { ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=7416575c10';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=7416575c10';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=7416575c10';
-import { libraryPanel } from './library.js?v=7416575c10';
-import { lapsedRetained } from './account.js?v=7416575c10';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=7416575c10';
-import { standaloneWindow } from './standalone.js?v=7416575c10';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=f11af8de20';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=f11af8de20';
+import { Doc } from './doc.js?v=f11af8de20';
+import { ASSET, VIEW_ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=f11af8de20';
+import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=f11af8de20';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=f11af8de20';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=f11af8de20';
+import { libraryPanel } from './library.js?v=f11af8de20';
+import { lapsedRetained } from './account.js?v=f11af8de20';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=f11af8de20';
+import { standaloneWindow } from './standalone.js?v=f11af8de20';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -44,9 +45,9 @@ export const CROP_MAX = 8; // photo zoom: the slider and the mouse wheel (the re
 
 export async function editorView(projectId, $app) {
   $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-spinner' })));
-  let project, templates, stickers;
+  let project, templates, assetLib = null; // assetLib: the asset library index, fetched the first time a panel (or a sticker size check) needs it
   try {
-    [project, templates, stickers] = await Promise.all([rpc('dc_scrap_project_get', { p_project_id: projectId }), loadTemplates(), fetch(ASSET('stickers.json')).then((r) => r.json())]);
+    [project, templates] = await Promise.all([rpc('dc_scrap_project_get', { p_project_id: projectId }), loadTemplates()]);
   } catch (e) {
     $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-card sc-narrow' }, h('p', { class: 'sc-error' }, e.message), btn('Back to my scrapbooks', () => { location.hash = '#/'; }, { kind: 'primary' }))));
     return;
@@ -171,7 +172,7 @@ export async function editorView(projectId, $app) {
       const node = htmlNode(dedicationHtml(ded)); node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0'; node.dataset.pid = 'ded';
       pageHolder.replaceChildren(node); drawOverlay(); return;
     }
-    const { html } = renderPage(page(), { index: printedAt(pageIndex()), asset: ASSET, media: resolver, editing: true });
+    const { html } = renderPage(page(), { index: printedAt(pageIndex()), asset: VIEW_ASSET, media: resolver, editing: true });
     const node = htmlNode(html);
     node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0';
     const old = pageHolder.firstElementChild;
@@ -393,6 +394,8 @@ export async function editorView(projectId, $app) {
         let w = hx ? Math.max(12, Math.abs(vx - ax)) : s0.w, hh = hy ? Math.max(12, Math.abs(vy - ay)) : s0.h;
         const keep = (hx && hy) && (s0.t === 'photo' || s0.t === 'sticker') !== e2.shiftKey;
         if (keep) { const sc = Math.max(w / s0.w, hh / s0.h); w = s0.w * sc; hh = s0.h * sc; }
+        const cap = maxPtOf(s0); // raster artwork: never larger than it prints sharply (300 ppi)
+        if (cap && Math.max(w, hh) > cap) { const sc = cap / Math.max(w, hh); w *= sc; hh *= sc; }
         const [ox, oy] = rotPt(hx ? ax + (hx * w) / 2 : 0, hy ? ay + (hy * hh) / 2 : 0, s0.r || 0);
         live.w = r2(w); live.h = r2(hh); live.x = r2(c0.x + ox - w / 2); live.y = r2(c0.y + oy - hh / 2);
       } else if (mode === 'crop') {
@@ -454,6 +457,12 @@ export async function editorView(projectId, $app) {
   function endText() { const id = E.editingText; if (!id) return; E.editingText = null; const n = pageHolder.querySelector(`[data-id="${id}"] .sc-tx > div`); if (n) { n.contentEditable = 'false'; n.oninput = n.onkeydown = n.onblur = null; } renderStage(); renderProps(); }
 
   // ---- adding things
+  /** A library shape's default size (pt) from its width/height ratio. */
+  function shapeSize(a) { let w = 170 * Math.sqrt(a), hh = w / a; if (w > 380) { w = 380; hh = w / a; } if (hh > 300) { hh = 300; w = hh * a; } return [r2(w), r2(hh)]; }
+  /** The largest size (pt, long edge) a raster sticker prints sharply at, from the library index (null: vector / unknown). */
+  function maxPtOf(el) { return el && el.t === 'sticker' && (el.fx === 'png' || el.fx === 'webp') ? assetLib?.byId.sticker.get(el.s)?.m || null : null; }
+  const withLib = (render) => { if (assetLib) return render(); loadLibrary(ASSET).then((x) => { assetLib = x; renderLeft(); renderProps(); }).catch((e) => toast(e.message, 'error'));
+    return h('div', { class: 'sc-pane' }, h('p', { class: 'sc-muted' }, 'Loading the design library…')); };
   function placeItem(item, at = null) {
     const b = box();
     if (item.kind === 'photo') {
@@ -464,11 +473,16 @@ export async function editorView(projectId, $app) {
       addEl({ t: 'photo', w, h: r2(w / ar), src: item.src, ar: r2(ar), crop: { s: 1, cx: 0.5, cy: 0.5 }, bw: 6, bc: '#FFFFFF', radius: 0, shadow: true, frame: 'none' }, at);
       ensureMedia([k2]);
     } else if (item.kind === 'sticker') {
-      const s = stickers.find((x) => x.key === item.s), w = 110, hh = s ? r2((w * s.h) / s.w) : 110;
-      addEl({ t: 'sticker', s: item.s, w, h: hh, flip: false }, at);
+      // the original stickers are placed 110 pt wide (as before); library artwork at its own default size
+      const ar = item.w && item.h ? item.w / item.h : 1;
+      let w = item.o || !item.w ? 110 : item.w, hh = item.w ? r2(w / ar) : 110;
+      if (item.m && Math.max(w, hh) > item.m) { const sc = item.m / Math.max(w, hh); w = r2(w * sc); hh = r2(hh * sc); }
+      addEl({ t: 'sticker', s: item.s, w, h: hh, flip: false, ...(item.fx === 'png' || item.fx === 'webp' ? { fx: item.fx } : {}) }, at);
     } else if (item.kind === 'shape') {
-      const dims = { banner: [260, 56], ribbon: [280, 60], label: [200, 44], tag: [180, 70], line: [220, 6], dashes: [220, 6], washi: [200, 34], arrow: [140, 60], bubble: [180, 130] }[item.s] || [140, 140];
-      addEl({ t: 'shape', s: item.s, w: dims[0], h: dims[1], fill: item.fill || '#F4898D', stroke: '#FFFFFF', sw: 0 }, at);
+      const ent = SHAPES.find((x) => x.key === item.s);
+      const dims = { banner: [260, 56], ribbon: [280, 60], label: [200, 44], tag: [180, 70], line: [220, 6], dashes: [220, 6], washi: [200, 34], arrow: [140, 60], bubble: [180, 130] }[item.s]
+        || (ent && ent.aspect ? shapeSize(ent.aspect) : [140, 140]);
+      addEl({ t: 'shape', s: item.s, w: dims[0], h: dims[1], fill: item.fill || '#F4898D', stroke: item.stroke || '#FFFFFF', sw: 0, ...(item.q != null && item.q < 1 ? { o: item.q } : {}) }, at);
     } else if (item.kind === 'text') {
       addEl({ t: 'text', ...DEFAULTS.text, ...item.style, text: item.text, w: item.w || 300, h: item.h || 60 }, at);
     }
@@ -507,40 +521,87 @@ export async function editorView(projectId, $app) {
       P.map(([label, text, style, w, hh]) => h('button', { type: 'button', class: 'sc-text-preset', dataset: { testid: `text-${label.split(' ')[0].toLowerCase()}` }, ...drag({ kind: 'text', text, style, w, h: hh }),
         onclick: () => placeItem({ kind: 'text', text, style, w, h: hh }) }, h('span', { style: { fontFamily: `'${fontOf(style.font).family}'`, fontWeight: style.weight || 400, fontSize: `${Math.min(26, style.size)}px`, color: style.bg ? style.color : '#1B1B1B', background: style.bg || 'none', padding: style.bg ? '2px 10px' : 0, borderRadius: '10px' } }, label))));
   }
-  let stickerCat = 'All';
+  // stickers and lettering: category -> subcategory chips, a style filter and a search over names and tags
+  const SF = { cat: '', sub: '', style: '', q: '' };
+  function searchBox(value, label, testid, on) {
+    const q = h('input', { type: 'search', placeholder: label, value, 'aria-label': label, dataset: { testid }, oninput: (e) => { clearTimeout(q._t); q._t = setTimeout(() => on(e.target.value), 180); } });
+    return q;
+  }
+  function chipRow(items, cur, on, { all = 'All', testid = '' } = {}) {
+    return h('div', { class: 'sc-chips', role: 'group', dataset: testid ? { testid } : null }, all ? h('button', { type: 'button', class: `sc-chip${!cur ? ' on' : ''}`, 'aria-pressed': !cur ? 'true' : 'false', onclick: () => on('') }, all) : null,
+      items.map(([v, n]) => h('button', { type: 'button', class: `sc-chip${cur === v ? ' on' : ''}`, 'aria-pressed': cur === v ? 'true' : 'false', title: `${v} (${n})`, onclick: () => on(cur === v ? '' : v) }, v)));
+  }
   function stickerPanel() {
-    const cats = ['All', ...new Set(stickers.map((s) => s.cat))];
-    const list = h('div', { class: 'sc-sticker-grid' }, stickers.filter((s) => stickerCat === 'All' || s.cat === stickerCat).map((s) =>
-      h('button', { type: 'button', class: 'sc-stk-btn', title: s.label, 'aria-label': s.label, dataset: { testid: `sticker-${s.key}` }, ...drag({ kind: 'sticker', s: s.key }), onclick: () => placeItem({ kind: 'sticker', s: s.key }) },
-        h('img', { src: ASSET(`stickers/${s.key}.svg`), alt: '', loading: 'lazy', draggable: 'false' }))));
-    return h('div', { class: 'sc-pane' }, h('div', { class: 'sc-chips' }, cats.map((c) => h('button', { type: 'button', class: `sc-chip${c === stickerCat ? ' on' : ''}`, onclick: () => { stickerCat = c; renderLeft(); } }, c))), list);
+    return withLib(() => {
+      // "Featured": a hand-picked selection of the strongest artwork across categories (index flag ft)
+      const FEAT = 'Featured', all = assetLib.stickers, nFeat = all.filter((r) => r.ft).length;
+      const cats = [...(nFeat ? [[FEAT, nFeat]] : []), ...assetLib.stickerCategories.map((c) => [c, all.filter((r) => r.c === c).length]).filter(([, n]) => n)];
+      const rows = SF.cat === FEAT ? all.filter((r) => r.ft) : all;
+      const inCat = SF.cat === FEAT ? rows : SF.cat ? rows.filter((r) => r.c === SF.cat) : rows;
+      const found = filterRows(rows, { ...SF, cat: SF.cat === FEAT ? '' : SF.cat });
+      const results = h('div', {});
+      const grid = pagedGrid(found, (r) => h('button', { type: 'button', class: 'sc-stk-btn', title: r.l, 'aria-label': r.l, dataset: { testid: `sticker-${r.i}` },
+        ...drag({ kind: 'sticker', s: r.i, w: r.w, h: r.h, fx: r.x, m: r.m, o: r.o }), onclick: () => placeItem({ kind: 'sticker', s: r.i, w: r.w, h: r.h, fx: r.x, m: r.m, o: r.o }) },
+        spriteThumb(assetLib, r, ASSET)), { cls: 'sc-sticker-grid', pageSize: 48, testid: 'sticker-grid' });
+      results.append(h('p', { class: 'sc-muted sc-small', dataset: { testid: 'sticker-count' } }, found.length ? `${found.length} ${found.length === 1 ? 'design' : 'designs'}` : 'Nothing matches. Try another word or category.'), grid);
+      const styles = facets(inCat, 'y');
+      return h('div', { class: 'sc-pane' },
+        searchBox(SF.q, 'Search stickers and words', 'sticker-search', (v) => { SF.q = v; renderLeft(); refocus('sticker-search'); }),
+        chipRow(cats, SF.cat, (v) => { SF.cat = v; SF.sub = ''; SF.style = ''; renderLeft(); }, { testid: 'sticker-cats' }),
+        SF.cat && SF.cat !== FEAT ? chipRow(facets(inCat, 'u'), SF.sub, (v) => { SF.sub = v; renderLeft(); }, { all: `All ${SF.cat.toLowerCase()}`, testid: 'sticker-subs' }) : null,
+        styles.length > 1 ? h('label', { class: 'sc-field sc-inline' }, h('span', {}, 'Style'), h('select', { 'aria-label': 'Style', dataset: { testid: 'sticker-style' }, onchange: (e) => { SF.style = e.target.value; renderLeft(); } },
+          h('option', { value: '' }, 'All styles'), styles.map(([v, n]) => h('option', { value: v, selected: SF.style === v }, `${v[0].toUpperCase()}${v.slice(1)} (${n})`)))) : null,
+        results);
+    });
+  }
+  function refocus(testid) { const q = left.querySelector(`[data-testid="${testid}"]`); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  const SH = { cat: '', q: '' };
+  const LEGACY_SHAPE_DIMS = { line: [64, 6], dashes: [64, 6], washi: [64, 22], banner: [64, 22], ribbon: [64, 22], label: [64, 22] };
+  function shapeThumb(s, ent) {
+    const [w, hh] = LEGACY_SHAPE_DIMS[s.key] || (s.aspect ? (s.aspect >= 64 / 44 ? [64, Math.max(6, r2(64 / s.aspect))] : [Math.max(6, r2(44 * s.aspect)), 44]) : [44, 44]);
+    return `<svg viewBox="0 0 ${w} ${hh}" width="${w}" height="${hh}" preserveAspectRatio="none">${shapeSvg(s.key, w, hh, { fill: ent?.f || '#F4898D', stroke: ent?.s || '#FFFFFF', sw: 0 })}</svg>`;
   }
   function shapePanel() {
-    return h('div', { class: 'sc-pane' }, h('p', { class: 'sc-muted sc-small' }, 'Shapes, banners, labels and ribbons. Change their colours on the right.'),
-      h('div', { class: 'sc-shape-grid' }, SHAPES.map((s) => { const b = h('button', { type: 'button', class: 'sc-shape-btn', title: s.label, 'aria-label': s.label, dataset: { testid: `shape-${s.key}` }, ...drag({ kind: 'shape', s: s.key }), onclick: () => placeItem({ kind: 'shape', s: s.key }) });
-        const w = ['line', 'dashes', 'washi', 'banner', 'ribbon', 'label'].includes(s.key) ? 64 : 44, hh = ['line', 'dashes'].includes(s.key) ? 6 : ['washi', 'banner', 'ribbon', 'label'].includes(s.key) ? 22 : 44;
-        b.innerHTML = `<svg viewBox="0 0 ${w} ${hh}" width="${w}" height="${hh}" preserveAspectRatio="none">${shapeSvg(s.key, w, hh, { fill: '#F4898D', stroke: '#FFFFFF', sw: 0 })}</svg>`;
-        b.append(h('span', {}, s.label)); return b; })));
+    return withLib(() => {
+      const found = filterRows(assetLib.shapes, SH), byKey = new Map(SHAPES.map((x) => [x.key, x]));
+      const grid = pagedGrid(found.filter((r) => byKey.has(r.i)), (r) => { const s = byKey.get(r.i);
+        const b = h('button', { type: 'button', class: 'sc-shape-btn', title: s.label, 'aria-label': s.label, dataset: { testid: `shape-${s.key}` }, ...drag({ kind: 'shape', s: s.key, fill: r.f, stroke: r.s, q: r.q }), onclick: () => placeItem({ kind: 'shape', s: s.key, fill: r.f, stroke: r.s, q: r.q }) });
+        b.innerHTML = shapeThumb(s, r); b.append(h('span', {}, s.label)); return b; }, { cls: 'sc-shape-grid', pageSize: 40, testid: 'shape-grid' });
+      return h('div', { class: 'sc-pane' }, h('p', { class: 'sc-muted sc-small' }, 'Shapes, frames, corners, banners, labels and more. Change their colours on the right.'),
+        searchBox(SH.q, 'Search shapes', 'shape-search', (v) => { SH.q = v; renderLeft(); refocus('shape-search'); }),
+        chipRow(facets(assetLib.shapes, 'c'), SH.cat, (v) => { SH.cat = v; renderLeft(); }, { testid: 'shape-cats' }),
+        h('p', { class: 'sc-muted sc-small', dataset: { testid: 'shape-count' } }, `${found.length} ${found.length === 1 ? 'shape' : 'shapes'}`), grid);
+    });
   }
   function swatches(cur, onpick, { none = false, testid = '' } = {}) {
     const custom = h('input', { type: 'color', value: cur && /^#[0-9A-F]{6}$/i.test(cur) ? cur : '#FFFFFF', title: 'Any colour', 'aria-label': 'Choose any colour', oninput: (e) => onpick(e.target.value.toUpperCase()) });
     return h('div', { class: 'sc-swatches', dataset: { testid } }, none ? h('button', { type: 'button', class: `sc-sw none${!cur ? ' on' : ''}`, title: 'None', 'aria-label': 'None', onclick: () => onpick(null) }) : null,
       PALETTE.map((c) => h('button', { type: 'button', class: `sc-sw${cur && cur.toUpperCase() === c ? ' on' : ''}`, title: c, 'aria-label': c, style: { background: c }, onclick: () => onpick(c) })), custom);
   }
-  function bgPanel() {
+  const BG = { pat: '', art: '', tex: '' }; // category filters of the Background panel's three lists
+  function bgPanel() { return withLib(bgPanelInner); }
+  function bgPanelInner() {
     const bg = page().data.bg || {};
+    const pats = PATTERNS.filter((p) => !BG.pat || (assetLib.byPattern ||= new Map(assetLib.patterns.map((r) => [r.i, r]))).get(p.key)?.c === BG.pat);
+    const arts = filterRows(assetLib.backgrounds, { cat: BG.art }), texs = filterRows(assetLib.textures, { cat: BG.tex });
+    const tile = (r, kind, on, pick) => h('button', { type: 'button', class: `sc-pat sc-pat-thumb${kind === 'art' ? ' tall' : ''}${on ? ' on' : ''}`, title: r.l, 'aria-label': r.l, dataset: { testid: `${kind}-${r.i}` }, onclick: pick }, spriteThumb(assetLib, r, ASSET));
     const setBg = (patch, key) => { edit(() => { const p = page(); p.data.bg = { ...(p.data.bg || {}), ...patch }; for (const [kk, v] of Object.entries(patch)) if (v == null) delete p.data.bg[kk]; }, key); renderLeft(); };
     const pat = (p) => { const svg = patternSvg(p.key, bg.pc || '#E05A63');
       return h('button', { type: 'button', class: `sc-pat${bg.pattern === p.key ? ' on' : ''}`, title: p.label, 'aria-label': p.label, dataset: { testid: `pattern-${p.key}` }, onclick: () => setBg({ pattern: p.key, texture: null, po: bg.po ?? 0.6 }),
         style: { backgroundColor: bg.color || '#FFFFFF', backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`, backgroundSize: '24px 24px' } }); };
     return h('div', { class: 'sc-pane' },
       h('h3', {}, page().kind === 'cover' ? 'Cover background' : `Page ${pageIndex()} background`), h('p', { class: 'sc-label' }, 'Colour'), swatches(bg.color || '#FFFFFF', (c) => setBg({ color: c }, 'bgcolor'), { testid: 'bg-colors' }),
-      h('p', { class: 'sc-label' }, 'Pattern'), h('div', { class: 'sc-pat-grid' }, h('button', { type: 'button', class: `sc-pat none${!bg.pattern ? ' on' : ''}`, onclick: () => setBg({ pattern: null }) }, 'None'), PATTERNS.map(pat)),
+      h('p', { class: 'sc-label' }, 'Background design'), chipRow(facets(assetLib.backgrounds, 'c'), BG.art, (v) => { BG.art = v; renderLeft(); }, { testid: 'art-cats' }),
+      pagedGrid([null, ...arts], (r) => (r ? tile(r, 'art', bg.art === r.i, () => setBg({ art: r.i, texture: null, ao: bg.ao ?? 1 }))
+        : h('button', { type: 'button', class: `sc-pat sc-pat-thumb tall none${!bg.art ? ' on' : ''}`, onclick: () => setBg({ art: null, ao: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 24, testid: 'art-grid' }),
+      bg.art ? slider('Design strength', bg.ao ?? 1, 0.1, 1, 0.05, (v) => setBg({ ao: v }, 'bgao')) : null,
+      h('p', { class: 'sc-label' }, 'Pattern'), chipRow(facets(assetLib.patterns, 'c'), BG.pat, (v) => { BG.pat = v; renderLeft(); }, { testid: 'pattern-cats' }),
+      pagedGrid([null, ...pats], (p) => (p ? pat(p) : h('button', { type: 'button', class: `sc-pat none${!bg.pattern ? ' on' : ''}`, onclick: () => setBg({ pattern: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 32, testid: 'pattern-grid' }),
       bg.pattern ? h('div', {}, h('p', { class: 'sc-label' }, 'Pattern colour'), swatches(bg.pc || '#E05A63', (c) => setBg({ pc: c }, 'bgpc')),
         slider('Pattern size', bg.ps ?? 1, 0.5, 3, 0.05, (v) => setBg({ ps: v }, 'bgps')), slider('Pattern strength', bg.po ?? 0.6, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo'))) : null,
-      h('p', { class: 'sc-label' }, 'Paper texture'), h('div', { class: 'sc-pat-grid' }, h('button', { type: 'button', class: `sc-pat none${!bg.texture ? ' on' : ''}`, onclick: () => setBg({ texture: null }) }, 'None'),
-        TEXTURES.map((t) => h('button', { type: 'button', class: `sc-pat${bg.texture === t.key ? ' on' : ''}`, title: t.label, 'aria-label': t.label, dataset: { testid: `texture-${t.key}` }, onclick: () => setBg({ texture: t.key, pattern: null, po: 1 }),
-          style: { backgroundImage: `url('${ASSET(`textures/${t.key}.jpg`)}')`, backgroundSize: 'cover' } }))),
+      h('p', { class: 'sc-label' }, 'Paper texture'), chipRow(facets(assetLib.textures, 'c'), BG.tex, (v) => { BG.tex = v; renderLeft(); }, { testid: 'texture-cats' }),
+      pagedGrid([null, ...texs.filter((r) => TEXTURES.some((t) => t.key === r.i))], (r) => (r ? tile(r, 'texture', bg.texture === r.i, () => setBg({ texture: r.i, pattern: null, art: null, po: 1 }))
+        : h('button', { type: 'button', class: `sc-pat none${!bg.texture ? ' on' : ''}`, onclick: () => setBg({ texture: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 32, testid: 'texture-grid' }),
       bg.texture ? slider('Texture strength', bg.po ?? 1, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo')) : null,
       page().kind === 'page' ? btn('Use this background on every page', async () => {
         if (!(await confirmDialog('Use this background on every page?', 'The background colour, pattern and texture of every page (not the cover) will change to this one. You can undo this.', 'Apply to all pages'))) return;
@@ -617,7 +678,7 @@ export async function editorView(projectId, $app) {
         el.src ? h('div', { class: 'sc-row' }, btn(E.crop ? 'Done cropping' : 'Crop and zoom', () => { E.crop = !E.crop; drawOverlay(); renderProps(); }, { ico: 'crop', kind: E.crop ? 'primary' : '', testid: 'crop', disabled: !canEdit }),
           btn('Reset', () => setProp('crop', { s: 1, cx: 0.5, cy: 0.5 }), { disabled: !canEdit })) : h('p', { class: 'sc-muted sc-small' }, 'Empty photo spot: drag a photo from Photos onto it, or click a photo there.'),
         el.src ? slider('Zoom', el.crop?.s || 1, 1, CROP_MAX, 0.05, (v) => setProp('crop', { ...(el.crop || { cx: 0.5, cy: 0.5 }), s: v }, `${el.id}:zoom`)) : null,
-        h('p', { class: 'sc-label' }, 'Frame'), h('div', { class: 'sc-frames' }, FRAMES.map((f) => h('button', { type: 'button', class: `sc-chip${(el.frame || 'none') === f.key ? ' on' : ''}`, dataset: { testid: `frame-${f.key}` }, disabled: !canEdit, onclick: () => { setProp('frame', f.key); renderProps(); } }, f.label))),
+        h('p', { class: 'sc-label' }, 'Frame'), frameChips(el),
         !['none', 'circle', 'heart'].includes(el.frame || 'none') ? h('div', {}, h('p', { class: 'sc-label' }, 'Frame colour'), swatches(el.fc || null, (c) => { setProp('fc', c || undefined, `${el.id}:fc`); renderProps(); })) : null,
         slider('Border', el.bw || 0, 0, 30, 1, (v) => setProp('bw', v, `${el.id}:bw`)), h('p', { class: 'sc-label' }, 'Border colour'), swatches(el.bc || '#FFFFFF', (c) => { setProp('bc', c, `${el.id}:bc`); renderProps(); }, { testid: 'border-colors' }),
         slider('Rounded corners', el.radius || 0, 0, 80, 1, (v) => setProp('radius', v, `${el.id}:radius`)),
@@ -639,14 +700,25 @@ export async function editorView(projectId, $app) {
         h('p', { class: 'sc-label' }, 'Box colour'), swatches(el.bg || null, (c) => { setProp('bg', c || undefined, `${el.id}:bg`); if (c && el.pad == null) setProp('pad', 8); renderProps(); }, { none: true }),
         el.bg ? slider('Box padding', el.pad ?? 8, 0, 40, 1, (v) => setProp('pad', v, `${el.id}:pad`)) : null, el.bg ? slider('Box corners', el.radius || 0, 0, 40, 1, (v) => setProp('radius', v, `${el.id}:radius`)) : null);
     } else if (el.t === 'sticker') {
-      specific = h('div', { class: 'sc-group' }, btn('Flip', () => setProp('flip', !el.flip), { ico: 'flip', disabled: !canEdit, testid: 'flip' }));
+      const cap = maxPtOf(el), row = assetLib?.byId.sticker.get(el.s);
+      specific = h('div', { class: 'sc-group' }, row ? h('p', { class: 'sc-muted sc-small', dataset: { testid: 'sticker-name' } }, row.l) : null, btn('Flip', () => setProp('flip', !el.flip), { ico: 'flip', disabled: !canEdit, testid: 'flip' }),
+        cap ? h('p', { class: Math.max(el.w, el.h) > cap + 0.5 ? 'sc-prop-warn' : 'sc-muted sc-small', role: 'note', dataset: { testid: 'sticker-maxsize' } }, Math.max(el.w, el.h) > cap + 0.5
+          ? `This artwork is larger than it can print sharply. Keep it within ${(cap / 72).toFixed(1)} in on its longest side.` : `Prints sharply up to ${(cap / 72).toFixed(1)} in on its longest side.`) : null);
+      if ((el.fx === 'png' || el.fx === 'webp') && !assetLib) loadLibrary(ASSET).then((x) => { assetLib = x; renderProps(); }).catch(() => {});
     } else if (el.t === 'shape') {
-      specific = h('div', { class: 'sc-group' }, h('label', { class: 'sc-field' }, h('span', {}, 'Shape'), h('select', { disabled: !canEdit, onchange: (e) => setProp('s', e.target.value) }, SHAPES.map((s) => h('option', { value: s.key, selected: s.key === el.s }, s.label)))),
+      specific = h('div', { class: 'sc-group' }, h('label', { class: 'sc-field' }, h('span', {}, 'Shape'), h('select', { disabled: !canEdit, onchange: (e) => setProp('s', e.target.value) }, [...new Set(SHAPES.map((s) => s.cat || 'Basic'))].map((g) => h('optgroup', { label: g }, SHAPES.filter((s) => (s.cat || 'Basic') === g).map((s) => h('option', { value: s.key, selected: s.key === el.s }, s.label)))))),
         h('p', { class: 'sc-label' }, 'Fill'), swatches(el.fill || '#F4898D', (c) => { setProp('fill', c, `${el.id}:fill`); renderProps(); }, { testid: 'shape-fill' }),
         slider('Outline', el.sw || 0, 0, 20, 0.5, (v) => setProp('sw', v, `${el.id}:sw`)), h('p', { class: 'sc-label' }, 'Outline colour'), swatches(el.stroke || '#FFFFFF', (c) => { setProp('stroke', c, `${el.id}:stroke`); renderProps(); }),
         btn('Flip', () => setProp('flip', !el.flip), { ico: 'flip', disabled: !canEdit }));
     }
     right.replaceChildren(h('div', { class: 'sc-pane' }, h('h3', {}, kind), geo, specific, common));
+  }
+  // photo frames, grouped (Classic, Modern, Vintage, ...: the library index; before it loads, one list)
+  function frameChips(el) {
+    const chip = (f) => h('button', { type: 'button', class: `sc-chip${(el.frame || 'none') === f.key ? ' on' : ''}`, dataset: { testid: `frame-${f.key}` }, disabled: !canEdit, onclick: () => { setProp('frame', f.key); renderProps(); } }, f.label);
+    if (!assetLib) { loadLibrary(ASSET).then((x) => { assetLib = x; renderProps(); }).catch(() => {}); return h('div', { class: 'sc-frames' }, FRAMES.map(chip)); }
+    const cat = new Map(assetLib.frames.map((r) => [r.i, r.c])), groups = facets(assetLib.frames, 'c').map(([c]) => c);
+    return h('div', { class: 'sc-frame-groups' }, groups.map((g) => h('div', {}, h('p', { class: 'sc-sublabel' }, g), h('div', { class: 'sc-frames' }, FRAMES.filter((f) => (cat.get(f.key) || 'Classic') === g).map(chip)))));
   }
   function syncTextArea() { const ta = right.querySelector('[data-testid="prop-text"]'); const el = selected(); if (ta && el && document.activeElement !== ta) ta.value = el.text || ''; }
 
@@ -696,6 +768,9 @@ export async function editorView(projectId, $app) {
   function refresh() { renderStage(); refreshThumb(); renderStatus(); if (!E.editingText) { const el = selected(); if (el) renderPropsGeometry(); } if (doc.pages.map((p) => p.id).join() !== strip.dataset.order) { strip.dataset.order = doc.pages.map((p) => p.id).join(); renderStrip(); }
     if (!doc.page(E.cur)) { E.cur = doc.pages[Math.min(doc.pages.length - 1, 1)].id; renderAll(); } if (E.sel && !selected()) { E.sel = null; renderProps(); } }
   renderLeft(); renderAll(); strip.dataset.order = doc.pages.map((p) => p.id).join();
+  // the design library's index (names, categories, thumbnail positions; no artwork) is fetched once the page is on
+  // screen and the browser is idle, so the Stickers/Shapes/Background panels open at once; artwork loads per panel page
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => loadLibrary(ASSET).then((x) => { assetLib ||= x; }).catch(() => {}), { timeout: 4000 });
   // thumbnails need the photo links: sign every placed photo once
   ensureMedia(doc.pages.flatMap((p) => (p.data.els || []).filter((e) => e.t === 'photo' && e.src).map((e) => keyOf(e.src))));
   stageWrap.focus({ preventScroll: true });

@@ -106,6 +106,16 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 .sc-text-preset{display:block;width:100%;text-align:center;padding:14px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:0 0 8px;cursor:grab}
 .sc-pat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.sc-pat{aspect-ratio:1;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:11px;background:#fff}
 .sc-pat.on{outline:2px solid var(--focus);outline-offset:1px}
+/* the design library (assets.js): sprite thumbnails, search, category chips, paged grids */
+.sc-thumb{display:block;width:100%;height:100%;background-repeat:no-repeat}
+.sc-stk-btn .sc-thumb{pointer-events:none}
+.sc-pat-thumb{padding:0;overflow:hidden}.sc-pat-thumb .sc-thumb{border-radius:7px}.sc-pat.tall{aspect-ratio:648/846}
+.sc-pane>input[type=search]{margin:0 0 10px}
+.sc-chips .sc-chip{font-size:12px;padding:3px 9px}
+.sc-sublabel{font-size:12px;color:var(--muted);margin:8px 0 4px}
+.sc-inline{display:flex;align-items:center;gap:8px;margin:0 0 10px}.sc-inline span{margin:0;white-space:nowrap}.sc-inline select{min-height:32px;padding:4px 8px}
+.sc-more{margin-top:10px}
+.sc-shape-btn svg{max-width:100%;height:auto;max-height:44px}
 .sc-layouts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.sc-layout{border:1px solid var(--line);border-radius:8px;background:#F7F3EC;padding:6px;cursor:pointer;display:flex;justify-content:center}
 .sc-layout:hover{border-color:var(--coral)}.sc-cover-settings{margin-top:18px;border-top:1px solid var(--line)}
 .sc-tips{padding-left:18px;color:var(--muted);font-size:13px}.sc-tips li{margin-bottom:6px}

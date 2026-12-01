@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=7416575c10';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=7416575c10';
-import { formatBlock, isGifting, isGift } from './formats.js?v=7416575c10';
-import { allowanceInfo, standaloneOn } from './standalone.js?v=7416575c10';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=f11af8de20';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=f11af8de20';
+import { formatBlock, isGifting, isGift } from './formats.js?v=f11af8de20';
+import { allowanceInfo, standaloneOn } from './standalone.js?v=f11af8de20';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */
@@ -291,7 +291,7 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
       ...(waitNotes.length ? waitNotes : [h('p', { dataset: soon ? { testid: 'coming-soon-text' } : null }, home.visible ? 'A DayCasion Photo or Video plan, or an open Gathering, is needed to add photos to ScrapCasion Studio.'
         : 'ScrapCasion for everyone is coming soon: making your own scrapbooks isn’t open to every account yet. We’ll let you know when it’s ready.')]),
       phone ? h('p', {}, 'Received a ScrapCasion gift, or a registration code from a Gathering host or your company? You can use it now.') : null,
-      phone ? h('a', { class: 'sc-btn primary wide sc-up-big', href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem a gift') : null,
+      phone ? h('a', { class: 'sc-btn primary wide sc-up-big', href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem Your Gift') : null,
       phone ? h('a', { class: 'sc-btn wide sc-up-big', href: '#/join', dataset: { testid: 'up-join' } }, 'Enter a registration code')
         : h('a', { class: 'sc-btn wide sc-up-big', href: '#/' }, 'Back to my scrapbooks')), eventsBox || '', ended || '', signOutBig || '');
     return;
@@ -314,7 +314,7 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-up-card' }, h('h1', {}, 'Add photos'), intro, onComputer || '', ...waitNotes, radios, later, usage, input, pick,
     h('p', { class: 'sc-small sc-muted' }, `${TYPES_TEXT}, up to ${Math.round(maxBytes / 1048576)} MB each. You can choose many photos at once.`), sum, list,
     phone ? h('p', { class: 'sc-small sc-up-back' }, 'Invited to a Gathering? ', h('a', { href: '#/join', dataset: { testid: 'up-join-link' } }, 'Enter the event code'),
-      ' · Have a gift code? ', h('a', { href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem a gift'))
+      ' · Have a gift code? ', h('a', { href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem Your Gift'))
       : h('p', { class: 'sc-small sc-up-back' }, h('a', { href: '#/' }, 'Back to my scrapbooks'))), eventsBox || '', signOutBig || '');
   drawUsage();
 

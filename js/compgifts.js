@@ -33,8 +33,6 @@
   const denied = (r) => r && (r.status === 401 || r.status === 403 || (r.data && r.data.message) === DENIED || r.data?.code === '42501');
   const loading = () => X.show(X.page(el('div', { class: 'center' }, el('div', { class: 'spinner', role: 'status', 'aria-label': 'Loading' }))));
   const tag = (s) => el('span', { class: `stag cgs-${s}`, 'data-testid': 'cg-status', text: STATUS[s] || s });
-  const siteUrl = () => (window.DcBooks?.CFG?.siteUrl || `${location.origin}/`).replace(/\/?$/, '/');
-  const redeemUrl = (code) => `${siteUrl()}studio/#/gift${code ? `/${code}` : ''}`;
   const backline = () => el('p', { class: 'backline' }, el('a', { class: 'backlink', href: '#/staff', text: 'Book Revision Requests' }), ' · ',
     el('a', { class: 'backlink', href: '#/staff/gatherings', text: 'Gatherings' }), ' · ', el('a', { class: 'backlink', href: '#/staff/orders', 'data-testid': 'cg-orders-link', text: 'Physical book orders' }));
   function refusal(text) {
@@ -73,12 +71,14 @@
   /** The print-friendly gift card (the page prints only this card while it is shown) and its text to copy. */
   function giftCard(g, message) {
     const by = day(g.expires_at, g.program?.time_zone);
-    const text = `${message}\n\nYour gift code: ${g.code}\nRedeem it by ${by} at ${redeemUrl()} (choose “Redeem a gift”), or open ${redeemUrl(g.code)}\nQuestions? info@daycasion.com`;
+    // where recipients redeem (owner, 30 Nov 2026): always DayCasion.com and its “Redeem Your Gift” button
+    const how = `To redeem your gift by ${by}, go to DayCasion.com, select “Redeem Your Gift” and enter your gift code.`;
+    const text = `${message}\n\nYour gift code: ${g.code}\n${how}\nQuestions? info@daycasion.com`;
     const status = el('span', { class: 'small muted', role: 'status', 'data-testid': 'cg-card-copied' });
     return el('div', { class: 'cg-cardwrap' },
       el('div', { class: 'cgcard', 'data-testid': 'cg-card' }, el('p', { class: 'cgcard-msg', text: message }),
         el('p', { class: 'cgcard-label', text: 'Your gift code' }), el('p', { class: 'cgcard-code', text: g.code }),
-        el('p', { class: 'cgcard-how', text: `Redeem it by ${by} at ${redeemUrl()} — choose “Redeem a gift” and enter the code.` }),
+        el('p', { class: 'cgcard-how', text: how }),
         el('p', { class: 'cgcard-help', text: 'Questions? info@daycasion.com' })),
       el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn secondary', text: 'Copy the card text', 'data-testid': 'cg-copy-card', onclick: () => copyText(text, status) }), status),
       el('p', { class: 'small muted', text: 'To print the card, print this page (only the card is printed).' }));

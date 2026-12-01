@@ -10,9 +10,13 @@
 //            radius (pt), shadow (bool), frame (catalog key), fc (frame colour)
 //   text:    text, font, size (pt), color, align, valign, weight, italic, lh (line height), ls (letter spacing, em),
 //            bg (box colour), pad (pt), radius (pt)
-//   sticker: s (sticker key), flip (bool)
-//   shape:   s (shape key), fill, stroke, sw (stroke width pt), flip (bool)
-import { pageBox, fontOf, color, patternSvg, PATTERN_KEYS, TEXTURES, TEXTURE_KEYS, FRAME_KEYS, SHAPE_KEYS, seeded, fontFiles } from './catalog.js?v=7416575c10';
+//   sticker: s (sticker key), flip (bool), fx ('png' / 'webp' for a raster sticker: stickers/<s>.png / .webp; otherwise stickers/<s>.svg)
+//   shape:   s (shape key, built-in or decor.mjs), fill, stroke, sw (stroke width pt), flip (bool)
+// bg.art: a full-page background (backgrounds/<art>.svg, library_data.mjs BACKGROUNDS), under the texture and pattern;
+//   bg.ao its opacity. Every addition since scrap-1 is a fallback for keys the scrap-1 code didn't know, so a saved design
+//   that rendered before renders byte-for-byte the same.
+import { pageBox, fontOf, color, patternSvg, PATTERN_KEYS, TEXTURES, TEXTURE_KEYS, FRAME_KEYS, SHAPE_KEYS, seeded, fontFiles, BACKGROUND_KEYS } from './catalog.js?v=f11af8de20';
+import { DECOR_SHAPE, DECOR_FRAME } from './decor.js?v=f11af8de20';
 
 export const RENDER_VERSION = 'scrap-1';
 const num = (v, d = 0, lo = -10000, hi = 10000) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
@@ -21,6 +25,8 @@ const pt = (v) => `${f3(v)}pt`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PX = 96 / 72; // CSS px per pt
 const KEY = /^[a-z0-9-]{1,40}$/;
+/** A per-element id prefix for SVG defs (gradients) drawn inline, so two elements' defs never collide on a page. */
+const uid = (el) => 'u' + String(el.id || 'x').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
 
 /** Base CSS for rendered pages (fonts from `asset(path)`). */
 export function baseCss(asset) {
@@ -59,7 +65,7 @@ export function photoArea(el) {
     case 'torn': { const p = s * 0.055; return { x: p, y: p, w: w - 2 * p, h: h - 2 * p }; }
     case 'stamp': { const p = s * 0.1; return { x: p, y: p, w: w - 2 * p, h: h - 2 * p }; }
     case 'film': { const v = Math.max(10, h * 0.13), p = Math.max(4, s * 0.025); return { x: p, y: v, w: w - 2 * p, h: Math.max(1, h - 2 * v) }; }
-    default: return { x: 0, y: 0, w, h };
+    default: { const x = DECOR_FRAME.get(el.frame); return x && x.area ? x.area(w, h) : { x: 0, y: 0, w, h }; }
   }
 }
 
@@ -103,7 +109,9 @@ function frameBacking(el, w, h) {
       for (let k = 1; k < ny; k++) { hole(0, (k * h) / ny); hole(w, (k * h) / ny); }
       return svg(`<path d="${d}" fill="${fc}" fill-rule="evenodd"/>`, shadow);
     }
-    default: return '';
+    default: { const x = DECOR_FRAME.get(el.frame); if (!x || !x.backing) return '';
+      const c = color(el.fc, x.color || '#FFFFFF'), body = x.backing(w, h, c, uid(el));
+      return body ? svg(body, el.shadow ? shadow : '') : ''; }
   }
 }
 
@@ -127,7 +135,8 @@ function frameOverlay(el, w, h, area) {
     case 'film': { const v = area.y, hw = Math.max(3, v * 0.32), hh = Math.max(2.5, v * 0.36), gap = hw * 1.9; let c = '';
       for (let x = gap / 2; x < w - hw; x += gap) c += `<rect x="${f3(x)}" y="${f3((v - hh) / 2)}" width="${f3(hw)}" height="${f3(hh)}" rx="1" fill="#F6EFE4"/><rect x="${f3(x)}" y="${f3(h - v + (v - hh) / 2)}" width="${f3(hw)}" height="${f3(hh)}" rx="1" fill="#F6EFE4"/>`;
       return svg(c); }
-    default: return '';
+    default: { const x = DECOR_FRAME.get(el.frame); if (!x || !x.overlay) return '';
+      const body = x.overlay(w, h, area, color(el.fc, x.color || '#FFFFFF'), uid(el)); return body ? svg(body) : ''; }
   }
 }
 
@@ -139,9 +148,10 @@ function heartPath(w, h) {
 
 function photoHtml(el, w, h, ctx) {
   const area = photoArea(el), bw = num(el.bw, 0, 0, 60), bc = color(el.bc, '#FFFFFF');
-  const round = el.frame === 'circle' ? '50%' : pt(num(el.radius, 0, 0, 400));
-  const clip = el.frame === 'heart' ? `;clip-path:path('${heartPath(area.w, area.h)}')` : '';
-  const framed = ['polaroid', 'mat', 'scallop', 'torn', 'stamp', 'film'].includes(el.frame);
+  const xf = DECOR_FRAME.get(el.frame);
+  const round = el.frame === 'circle' ? '50%' : xf && xf.round ? xf.round : pt(num(el.radius, 0, 0, 400));
+  const clip = el.frame === 'heart' ? `;clip-path:path('${heartPath(area.w, area.h)}')` : xf && xf.clip ? `;clip-path:${xf.clip(area.w * PX, area.h * PX)}` : '';
+  const framed = ['polaroid', 'mat', 'scallop', 'torn', 'stamp', 'film'].includes(el.frame) || !!(xf && xf.backing);
   const shadow = el.shadow && !framed && el.frame !== 'heart' ? ';box-shadow:0 1.5pt 4pt rgba(0,0,0,.32)' : '';
   let inner;
   const m = el.src && ctx.media ? ctx.media(el.src, el) : null;
@@ -168,11 +178,11 @@ function textHtml(el) {
 
 function stickerHtml(el, ctx) {
   if (!KEY.test(String(el.s || ''))) return '';
-  return `<div class="sc-st" style="position:absolute;left:0;top:0;width:100%;height:100%"><img src="${esc(ctx.asset(`stickers/${el.s}.svg`))}" alt="" style="left:0;top:0;width:100%;height:100%;object-fit:contain${el.flip ? ';transform:scaleX(-1)' : ''}"></div>`;
+  return `<div class="sc-st" style="position:absolute;left:0;top:0;width:100%;height:100%"><img src="${esc(ctx.asset(`stickers/${el.s}.${el.fx === 'png' || el.fx === 'webp' ? el.fx : 'svg'}`))}" alt="" style="left:0;top:0;width:100%;height:100%;object-fit:contain${el.flip ? ';transform:scaleX(-1)' : ''}"></div>`;
 }
 
 /** Shape paths drawn to w x h (pt). */
-export function shapeSvg(key, w, h, { fill, stroke, sw }) {
+export function shapeSvg(key, w, h, { fill, stroke, sw, id: uidOf }) {
   const F = color(fill, '#F4898D'), S = color(stroke, '#FFFFFF'), SW = num(sw, 0, 0, 40), hs = SW / 2;
   const paint = `fill="${F}"${SW > 0 ? ` stroke="${S}" stroke-width="${f3(SW)}" stroke-linejoin="round"` : ''}`;
   let body;
@@ -211,14 +221,15 @@ export function shapeSvg(key, w, h, { fill, stroke, sw }) {
       for (let y = 0; y < h; y += z) d += `L${f3(y / z % 2 ? z * 0.6 : 0)} ${f3(Math.min(h, y + z))}`;
       d += `H${f3(w)}`; for (let y = h; y > 0; y -= z) d += `L${f3(w - ((h - y) / z % 2 ? z * 0.6 : 0))} ${f3(Math.max(0, y - z))}`;
       body = `<path d="${d}Z" fill="${F}" opacity=".8"/><path d="M0 ${f3(h * 0.5)}H${f3(w)}" stroke="#FFFFFF" stroke-opacity=".35" stroke-width="${f3(h * 0.18)}" stroke-dasharray="${f3(h * 0.5)} ${f3(h * 0.4)}"/>`; break; }
-    default: return '';
+    default: { const x = DECOR_SHAPE.get(key); if (!x) return '';
+      body = x.draw(w, h, { F, S, SW, uid: uidOf ? uidOf : 'd' + key.replace(/[^a-z0-9]/g, '') }); }
   }
   return body;
 }
 
 function shapeHtml(el, w, h) {
   if (!SHAPE_KEYS.has(el.s)) return '';
-  return `<svg class="sc-svg" style="left:0;top:0;width:${pt(w)};height:${pt(h)}${el.flip ? ';transform:scaleX(-1)' : ''}" viewBox="0 0 ${f3(w)} ${f3(h)}" preserveAspectRatio="none">${shapeSvg(el.s, w, h, el)}</svg>`;
+  return `<svg class="sc-svg" style="left:0;top:0;width:${pt(w)};height:${pt(h)}${el.flip ? ';transform:scaleX(-1)' : ''}" viewBox="0 0 ${f3(w)} ${f3(h)}" preserveAspectRatio="none">${shapeSvg(el.s, w, h, { ...el, id: uid(el) })}</svg>`;
 }
 
 /** One element's HTML (absolutely placed; `ox`, `oy`: the trim corner's offset in the page = the left/top bleed). */
@@ -242,6 +253,10 @@ export function elementHtml(el, ctx, ox, oy) {
 export function backgroundHtml(bg = {}, ctx, box) {
   const c = color(bg.color, '#FFFFFF');
   let html = `<div class="sc-bg" style="background:${c}"></div>`;
+  if (bg.art && BACKGROUND_KEYS.has(bg.art)) {
+    // full-page vector art, centred and cut to cover the whole page with its bleed (the cover's wrap too)
+    html += `<div class="sc-bgp" style="background-image:url('${esc(ctx.asset(`backgrounds/${bg.art}.svg`))}');background-size:cover;background-position:center;background-repeat:no-repeat${bg.ao != null ? `;opacity:${f3(num(bg.ao, 1, 0, 1))}` : ''}"></div>`;
+  }
   if (bg.texture && TEXTURE_KEYS.has(bg.texture)) {
     const t = TEXTURES.find((x) => x.key === bg.texture);
     const size = t.tileIn ? `${pt(t.tileIn * 72 * num(bg.ps, 1, 0.25, 4))} ${pt(t.tileIn * 72 * num(bg.ps, 1, 0.25, 4))}` : 'cover';
