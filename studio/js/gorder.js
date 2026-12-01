@@ -12,10 +12,10 @@
 //   copies after the book's print files were removed (60 days after it shipped; dc_gathering_copies_info): the
 //     customer makes a NEW preview of the scrapbook ("Make a new preview for copies"), checks and approves it, and the
 //     copies are printed from it. If the scrapbook's pages are no longer kept, a plain explanation instead.
-import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=f11af8de20';
-import { rpc, authed, ApiError } from './api.js?v=f11af8de20';
-import { state, isDesktop } from './app.js?v=f11af8de20';
-import { isGift } from './formats.js?v=f11af8de20';
+import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=db14faf857';
+import { rpc, authed, ApiError } from './api.js?v=db14faf857';
+import { state, isDesktop } from './app.js?v=db14faf857';
+import { isGift } from './formats.js?v=db14faf857';
 
 const STATES = 'AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const STATUS = { approved: 'Waiting for payment', queued: 'Ordered: preparing print files', generating: 'Ordered: preparing print files', print_ready: 'Sent to the printer',

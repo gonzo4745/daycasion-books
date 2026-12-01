@@ -11,9 +11,9 @@
 // no dedication page yet and can't be previewed (the server's message, DEDICATION_MISSING).
 // The meeting link is shown only when the server gives it (registered attendees only) and only if it is an https link
 // to Zoom (zoom.us, *.zoom.us) or Microsoft Teams (teams.microsoft.com, teams.live.com), opened in a new tab.
-import { h, btn, toast, htmlNode } from './ui.js?v=f11af8de20';
-import { rpc } from './api.js?v=f11af8de20';
-import { pageBox } from './scrap/catalog.js?v=f11af8de20';
+import { h, btn, toast, htmlNode } from './ui.js?v=db14faf857';
+import { rpc } from './api.js?v=db14faf857';
+import { pageBox } from './scrap/catalog.js?v=db14faf857';
 
 export const FORMAT_LABEL = { in_person: 'In person', virtual: 'Virtual', hybrid: 'Hybrid (in person and online)' };
 export const ATTEND_LABEL = { onsite: 'In person (on site)', remote: 'Remotely (online)' };
