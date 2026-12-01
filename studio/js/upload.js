@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=db14faf857';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=db14faf857';
-import { formatBlock, isGifting, isGift } from './formats.js?v=db14faf857';
-import { allowanceInfo, standaloneOn } from './standalone.js?v=db14faf857';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=cad355c011';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=cad355c011';
+import { formatBlock, isGifting, isGift } from './formats.js?v=cad355c011';
+import { allowanceInfo, standaloneOn } from './standalone.js?v=cad355c011';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */

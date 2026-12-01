@@ -4,7 +4,7 @@
 // per WebP), and grids show one page at a time (more as the list is scrolled), so opening a panel costs a few requests.
 // Asset ids are the keys saved in pages (sticker `s`, shape `s`, photo `frame`, bg `pattern`/`texture`/`art`): they
 // never change, and every original asset keeps its original id and file.
-import { h } from './ui.js?v=db14faf857';
+import { h } from './ui.js?v=cad355c011';
 
 let indexP = null;
 export const libraryStats = { loads: 0, ms: null, bytes: null };
@@ -20,7 +20,9 @@ export function loadLibrary(asset) {
 }
 function prepare(ix) {
   for (const list of [ix.stickers, ix.shapes, ix.frames, ix.patterns, ix.textures, ix.backgrounds]) for (const r of list || []) r._s = norm(`${r.l} ${r.t || ''} ${r.c} ${r.u || ''} ${r.y || ''} ${r.i}`);
-  ix.byId = { sticker: new Map(ix.stickers.map((r) => [r.i, r])), shape: new Map(ix.shapes.map((r) => [r.i, r])) };
+  // ix.hidden: assets taken out of the panels (never listed, searched or featured) whose ids still resolve, so a copy
+  // already placed on a page keeps its name and print-size cap
+  ix.byId = { sticker: new Map([...ix.stickers, ...(ix.hidden?.stickers || [])].map((r) => [r.i, r])), shape: new Map(ix.shapes.map((r) => [r.i, r])) };
   return ix;
 }
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '');

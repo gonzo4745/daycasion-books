@@ -15,17 +15,17 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered here in the Studio (gorder.js); every other scrapbook keeps the app's
 // approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=db14faf857';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=cad355c011';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, publicRpc, ApiError, TERMS_STATEMENT } from './api.js?v=db14faf857';
-import { Doc } from './doc.js?v=db14faf857';
-import { renderPage, baseCss } from './scrap/scene.js?v=db14faf857';
-import { pageBox } from './scrap/catalog.js?v=db14faf857';
-import { viewPath } from './assets.js?v=db14faf857';
-import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=db14faf857'; // Account page; Gathering status/explanations
+  updatePassword, publicRpc, ApiError, TERMS_STATEMENT } from './api.js?v=cad355c011';
+import { Doc } from './doc.js?v=cad355c011';
+import { renderPage, baseCss } from './scrap/scene.js?v=cad355c011';
+import { pageBox } from './scrap/catalog.js?v=cad355c011';
+import { viewPath } from './assets.js?v=cad355c011';
+import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=cad355c011'; // Account page; Gathering status/explanations
 // Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page; standalone
-import { formatIntro, attendanceChoice, formatBlock, headLine, isGifting, ATTEND_NEEDED, giftWindowText, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=db14faf857';
-import { standaloneHomeNote, standaloneOn, windowNote, standaloneWindow } from './standalone.js?v=db14faf857';
+import { formatIntro, attendanceChoice, formatBlock, headLine, isGifting, ATTEND_NEEDED, giftWindowText, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=cad355c011';
+import { standaloneHomeNote, standaloneOn, windowNote, standaloneWindow } from './standalone.js?v=cad355c011';
 
 export const ASSET = (p) => `assets/${p}`;
 /** Assets for pages drawn on screen (canvas, thumbnails): large raster files come as screen copies (assets.js viewPath). */
@@ -261,7 +261,7 @@ async function joinNow({ termsDone = false } = {}) {
     const r = await rpc('dc_gathering_join', pendingJoin.attendance && hybridJoin() ? { p_code: code, p_attendance: pendingJoin.attendance } : { p_code: code });
     if (needsTerms(r) && !termsDone) { termsView(); return; } // an existing account that hasn't accepted the current Terms
     if (r?.needs_email_verification) {
-      const { verifyEmailBox } = await import('./gorder.js?v=db14faf857');
+      const { verifyEmailBox } = await import('./gorder.js?v=cad355c011');
       centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'join-verify' } }, logo(), h('h1', {}, info?.name || 'Join a Gathering'),
         verifyEmailBox(() => joinNow(), { intro: giftJoin() ? 'To redeem your gift, please confirm your email address first. We’ll email you a 6-digit code.' : 'To join, please confirm your email address first. We’ll email you a 6-digit code.' })));
       return;
@@ -281,7 +281,7 @@ let welcomeNext = false;
 const takeWelcome = () => { const w = welcomeNext; welcomeNext = false; return w; };
 function welcomeNow() { welcomeNext = true; if (location.hash !== '#/') location.hash = '#/'; else route(); }
 async function newAccountVerifyView() {
-  const { verifyEmailBox } = await import('./gorder.js?v=db14faf857');
+  const { verifyEmailBox } = await import('./gorder.js?v=cad355c011');
   centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'new-verify' } }, logo(), h('h1', {}, 'Confirm your email'),
     h('p', { class: 'sc-muted' }, 'Your DayCasion account is created. One more step: confirm your email address.'),
     verifyEmailBox(() => welcomeNow(), { intro: 'We’ll email you a 6-digit code. A confirmed email is needed to redeem a gift or a registration code.' }),
@@ -630,7 +630,7 @@ async function phoneView() {
   const at = location.hash, hit = PHONE_ELSEWHERE.find(([re]) => re.test(at));
   const note = hit ? `${hit[1]} available on a computer: open books.daycasion.com/studio on a desktop or laptop. On this phone you can add photos.` : '';
   if (at !== '#/upload') { history.replaceState(null, '', location.pathname + location.search + '#/upload'); current = location.hash; }
-  const { uploadView } = await import('./upload.js?v=db14faf857');
+  const { uploadView } = await import('./upload.js?v=cad355c011');
   return uploadView($app, { signOutNow, phone: true, note, explain: endedGatherings, welcome: takeWelcome() });
 }
 
@@ -660,12 +660,12 @@ export async function route() {
   }
   if (isPhone()) return phoneView(); // phones: only Add photos (any other address says where it is)
   if (location.hash === '#/account') return accountView($app); // Account: who you are, plan, Gatherings, delete (phones and computers)
-  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=db14faf857'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
+  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=cad355c011'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=db14faf857'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=cad355c011'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) return needsComputerView(m[1]); // explained (never a silent redirect); opens once the window qualifies
-    const { editorView } = await import('./editor.js?v=db14faf857'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=cad355c011'); return editorView(m[1], $app);
   }
   return homeView();
 }

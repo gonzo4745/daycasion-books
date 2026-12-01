@@ -15,8 +15,8 @@
 // bg.art: a full-page background (backgrounds/<art>.svg, library_data.mjs BACKGROUNDS), under the texture and pattern;
 //   bg.ao its opacity. Every addition since scrap-1 is a fallback for keys the scrap-1 code didn't know, so a saved design
 //   that rendered before renders byte-for-byte the same.
-import { pageBox, fontOf, color, patternSvg, PATTERN_KEYS, TEXTURES, TEXTURE_KEYS, FRAME_KEYS, SHAPE_KEYS, seeded, fontFiles, BACKGROUND_KEYS } from './catalog.js?v=db14faf857';
-import { DECOR_SHAPE, DECOR_FRAME } from './decor.js?v=db14faf857';
+import { pageBox, fontOf, color, patternSvg, PATTERN_KEYS, TEXTURES, TEXTURE_KEYS, FRAME_KEYS, SHAPE_KEYS, seeded, fontFiles, BACKGROUND_KEYS } from './catalog.js?v=cad355c011';
+import { DECOR_SHAPE, DECOR_FRAME } from './decor.js?v=cad355c011';
 
 export const RENDER_VERSION = 'scrap-1';
 const num = (v, d = 0, lo = -10000, hi = 10000) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
