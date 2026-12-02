@@ -5,10 +5,10 @@
 // Uploads go through the same steps as the Add photos page (upload.js: the original unchanged, SHA-256 dedupe, HEIC/HEIF/
 // AVIF accepted). The library shows each upload's display copy and thumbnail (the original is kept for printing), and
 // uploads still being prepared on the server ("Preparing…") or that couldn't be prepared (with the reason).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=9865772750';
-import { rpc, signed, linkOf, removeFiles } from './api.js?v=9865772750';
-import { UPLOAD_TYPES, ACCEPT, TYPES_TEXT, fileType, sha256Hex, decodeImage, sendPhoto, statusPoller } from './upload.js?v=9865772750';
-import { allowanceInfo } from './standalone.js?v=9865772750';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=27367287a4';
+import { rpc, signed, linkOf, removeFiles } from './api.js?v=27367287a4';
+import { UPLOAD_TYPES, ACCEPT, TYPES_TEXT, fileType, sha256Hex, decodeImage, sendPhoto, statusPoller } from './upload.js?v=27367287a4';
+import { allowanceInfo } from './standalone.js?v=27367287a4';
 
 /** The photo files the Studio uploads (the upload button, and files dropped on the page or the photo library). */
 export const IMAGE_TYPES = Object.keys(UPLOAD_TYPES);
@@ -21,6 +21,8 @@ const fmtMemDate = (d, p) => {
 };
 
 export const UNUSED_TEXT = 'Without a DayCasion subscription, photos you upload but don’t add to a scrapbook are kept for 30 days from upload, then removed automatically. Photos in your scrapbook, an approved book or an order are never removed. You can upload a photo again while your scrapbook can still be edited.';
+// Section 7: standalone ScrapCasion keeps every uploaded photo (used or not) for the scrapbook's whole 45 days
+export const UNUSED_TEXT_STANDALONE = 'Every photo you upload stays available for your scrapbook’s 45 days, whether or not you add it to a page. To free space, delete photos you don’t need: choose the × on a photo (a photo that is on a page must be removed from the page first).';
 export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null, uploadsOnly = false, standalone = false }) {
   // standalone ScrapCasion (no subscription): the allowance (dc_scrap_home(true).standalone), read again after uploads
   let allow = null;
@@ -138,10 +140,10 @@ export function libraryPanel({ canEdit, onPick, registerMedia, projectId = null,
         // Round 7: without a subscription (Gathering attendees, standalone ScrapCasion) photos never added to a scrapbook
         // are kept 30 days from upload, then removed automatically (scrapcasion.unused_photos; photos on a page, in an
         // approved book or an order are never removed)
-        uploadsOnly ? h('p', { class: 'sc-muted sc-small', dataset: { testid: 'lib-unused-note' } }, UNUSED_TEXT) : null,
+        uploadsOnly ? h('p', { class: 'sc-muted sc-small', dataset: { testid: 'lib-unused-note' } }, standalone ? UNUSED_TEXT_STANDALONE : UNUSED_TEXT) : null,
         file, btn('Upload photos', () => file.click(), { kind: 'primary wide', ico: 'upload', disabled: !canEdit || (allow && !allow.ok), testid: 'upload' }),
         h('p', { class: 'sc-muted sc-small sc-phone-hint', dataset: { testid: 'upload-phone-hint' } }, h('strong', {}, 'Upload from your phone: '),
-          'open books.daycasion.com/studio on your phone, sign in and choose “Add photos”. They appear here when they’re ready.'),
+          'on your phone, go to DayCasion.com, choose ScrapCasion Studio, sign in and choose “Add photos”. They appear here when they’re ready.'),
         S.pending.length ? h('div', { class: 'sc-upload-grid sc-upload-pending', 'aria-label': 'Photos not ready yet' }, S.pending.map((u) => u.status === 'processing'
           ? h('div', { class: 'sc-upload sc-upload-wait', dataset: { testid: 'upload-processing' }, role: 'status', title: u.file_name || 'Uploaded photo' }, h('span', { class: 'sc-spinner', 'aria-hidden': 'true' }), h('span', { class: 'sc-small' }, 'Preparing…'))
           : h('div', { class: 'sc-upload sc-upload-failed', dataset: { testid: 'upload-failed' }, title: u.error || '' }, icon('x', 18), h('span', { class: 'sc-small' }, u.error || 'This photo couldn’t be prepared.'),

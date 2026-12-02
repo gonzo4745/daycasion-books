@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=9865772750';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=9865772750';
-import { formatBlock, isGifting, isGift } from './formats.js?v=9865772750';
-import { allowanceInfo, standaloneOn } from './standalone.js?v=9865772750';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=27367287a4';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=27367287a4';
+import { formatBlock, isGifting, isGift } from './formats.js?v=27367287a4';
+import { allowanceInfo, standaloneOn } from './standalone.js?v=27367287a4';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */
@@ -115,7 +115,7 @@ function xhrUpload(path, file, mime, { onProgress, keep }) {
       if (code === '409' || /duplicate|already exists/i.test(msg)) { ok('exists'); return; } // an earlier attempt arrived
       if (x.status >= 500 || x.status === 0) { no(new UploadError(LOST, { network: true })); return; }
       if (code === '413' || /too large|maximum allowed size/i.test(msg)) { no(new UploadError('This photo is too large to upload.', { final: true })); return; }
-      if (code === '415' || /mime type|invalid_mime/i.test(msg)) { no(new UploadError(`This kind of photo can’t be uploaded yet. Use a JPEG or PNG copy of it.`, { final: true })); return; }
+      if (code === '415' || /mime type|invalid_mime/i.test(msg)) { no(new UploadError(`This kind of photo can’t be uploaded. Use a ${TYPES_TEXT} photo.`, { final: true })); return; }
       if (x.status === 401 || /jwt|token/i.test(msg)) { no(new UploadError(LOST, { network: true })); return; } // signed in again on the retry
       no(new UploadError('The photo couldn’t be uploaded. Please try again.'));
     };
@@ -126,7 +126,7 @@ function xhrUpload(path, file, mime, { onProgress, keep }) {
     x.send(file);
   });
 }
-const NOT_YET = 'Start your Gathering scrapbook on a computer first (books.daycasion.com/studio), then add photos for it here.';
+const NOT_YET = 'Start your Gathering scrapbook on a computer first (go to DayCasion.com and choose ScrapCasion Studio), then add photos for it here.';
 /**
  * Uploads one checked photo. item: { file, mime, sha, projectId, gathering (a Gathering whose scrapbook isn't started:
  * used when there's no projectId), img (decoded <img> or null) }. Calls onStage('uploading'
@@ -269,11 +269,11 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   }
   const waitNotes = waitingG.map((g) => h('div', { class: 'sc-note', role: 'note', dataset: { testid: 'up-start-first' } }, icon('lock'),
     h('div', {}, h('strong', {}, isGift(g) ? 'Start your gift scrapbook first' : `${g.name}: start your Gathering scrapbook first`),
-      h('p', {}, `Open books.daycasion.com/studio on a computer and choose “Start my ${isGift(g) ? 'gift' : 'Gathering'} scrapbook”. Then you can add photos for it from this phone or any computer.`))));
+      h('p', {}, `On a computer, go to DayCasion.com, choose ScrapCasion Studio and then “Start my ${isGift(g) ? 'gift' : 'Gathering'} scrapbook”. Then you can add photos for it from this phone or any computer.`))));
   const intro = phone ? h('p', {}, 'Choose photos on this phone to add them to ScrapCasion. The original photos are uploaded unchanged, for the best print quality.')
-    : h('p', {}, 'Add photos from this phone or computer to your ScrapCasion photo library. The original photos are uploaded unchanged, for the best print quality. Then open books.daycasion.com/studio on a computer to put them in your scrapbook.');
+    : h('p', {}, 'Add photos from this phone or computer to your ScrapCasion photo library. The original photos are uploaded unchanged, for the best print quality. Then, on a computer, go to DayCasion.com and choose ScrapCasion Studio to put them in your scrapbook.');
   const onComputer = phone ? h('p', { class: 'sc-up-computer', dataset: { testid: 'up-computer' } }, icon('check'),
-    h('span', {}, 'Your photos will be ready in your photo library when you open ScrapCasion on your computer at books.daycasion.com/studio.')) : null;
+    h('span', {}, 'Your photos will be ready in your photo library when you open ScrapCasion Studio on your computer (go to DayCasion.com and choose ScrapCasion Studio).')) : null;
   // Round 4, phones: each virtual / hybrid Gathering's meeting link and (hybrid) how you attend, compactly; Corporate
   // Gifting: the program (the occasion line is changed on a computer or the Account page). No editor, no dashboard.
   const events = phone ? (home.gatherings || []).filter((g) => ['active', 'retained'].includes(g.member_status)
@@ -303,7 +303,7 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   try { emailState = await rpc('dc_account_email_status'); } catch (e) { if (e.message === 'signed-out') { cleanup(); return; } }
   if (!alive) return;
   if (emailState && emailState.verified === false) {
-    const { verifyEmailBox } = await import('./gorder.js?v=9865772750');
+    const { verifyEmailBox } = await import('./gorder.js?v=27367287a4');
     if (!alive) return;
     main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-up-card', dataset: { testid: 'up-verify' } }, h('h1', {}, 'Add photos'),
       h('p', {}, 'Before you add photos, please confirm your email address. You only need to do this once.'),
@@ -316,7 +316,7 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   // ---- layout ----
   const usage = h('p', { class: 'sc-small sc-muted', dataset: { testid: 'up-usage' }, 'aria-live': 'polite' });
   const later = h('p', { class: 'sc-small', dataset: { testid: 'up-later' } }, ''); // (drawUsage: the gift's or the Gathering's wording)
-  const LATER = (gift) => `Your ${gift ? 'gift' : 'Gathering'} scrapbook isn’t started yet. Photos you add now wait in its photo library: start it on a computer at books.daycasion.com/studio when you’re ready.`;
+  const LATER = (gift) => `Your ${gift ? 'gift' : 'Gathering'} scrapbook isn’t started yet. Photos you add now wait in its photo library: start it on a computer (go to DayCasion.com and choose ScrapCasion Studio) when you’re ready.`;
   const radios = targets.length > 1 ? h('fieldset', { class: 'sc-up-targets' }, h('legend', {}, 'Add photos to'),
     targets.map((t) => h('label', { class: 'sc-check sc-up-target' }, h('input', { type: 'radio', name: 'up-target', value: t.key, checked: t === target, dataset: { testid: `up-target-${t.gathering ? 'gathering' : 'account'}` },
       onchange: () => { target = t; drawUsage(); } }), h('span', {}, t.label)))) : h('p', { class: 'sc-up-to', dataset: { testid: 'up-target' } }, h('strong', {}, 'Adding to: '), target.label);
@@ -403,7 +403,7 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
     sum.replaceChildren(icon(bad ? 'x' : 'check'), h('div', { dataset: { testid: 'up-done' } }, h('strong', {}, 'Done'),
       h('p', { dataset: { testid: 'up-done-text' } }, [`${added} added`, dup ? `${dup} already in your library` : null, bad ? `${bad} couldn’t be added` : null].filter(Boolean).join(' · ') + '.'),
       n('processing') ? h('p', { class: 'sc-small' }, `${n('processing')} ${n('processing') === 1 ? 'is' : 'are'} still being prepared. You can leave this page: ${n('processing') === 1 ? 'it appears' : 'they appear'} in your photo library when ready.`) : null,
-      phone && added ? h('p', { class: 'sc-small', dataset: { testid: 'up-done-computer' } }, 'Open ScrapCasion on your computer (books.daycasion.com/studio) to put them in your scrapbook. You can add more photos now.') : null,
+      phone && added ? h('p', { class: 'sc-small', dataset: { testid: 'up-done-computer' } }, 'To put them in your scrapbook, on your computer go to DayCasion.com and choose ScrapCasion Studio. You can add more photos now.') : null,
       retryable.length ? btn(`Retry ${retryable.length === 1 ? 'the failed photo' : `${retryable.length} failed photos`}`, () => { for (const it of retryable) { it.tries = 0; setState(it, 'queued'); } pump(); summary(); }, { kind: 'primary sc-up-big', testid: 'up-retry-all' }) : null));
   }
 

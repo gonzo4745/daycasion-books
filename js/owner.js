@@ -10,6 +10,8 @@
   // in-page dialogs (common.js modal / notice), never the browser's alert / confirm: they stay open until answered
   const failed = (r) => notice('That didn\u2019t work', plainErr(r, 'Please try again.'));
   const API = CFG.supabaseUrl;
+  // owner decision (2 Dec 2026): damage and defect claims are handled only by email (no customer claim page)
+  const CLAIMS_EMAIL = 'A printed book arrived damaged or with a printing defect? Email info@daycasion.com within 30 days of delivery with your order number, a short description and photos. If a book hasn\u2019t arrived, email us at the same address within 60 days of shipping.';
   const KEEP = 'dc-books-session'; // localStorage when "Keep me signed in" (default), else sessionStorage
   const $app = document.getElementById('app');
   let session = null, reader = null, library = null;
@@ -132,9 +134,9 @@
     const empty = !library.books.length ? el('div', { class: 'card' }, el('h2', { text: library.visible ? 'No books yet' : 'Keepsakes aren\'t available for this account yet' }),
       el('p', { class: 'muted', text: library.visible ? 'Order a Year in Review or Life Story Biography eBook in the DayCasion app. It appears here when it\'s ready.' : 'Your finished DayCasion books will appear here.' })) : null;
     const testTools = el('div');
-    // printed books (Keepsakes, ScrapCasion and Gathering books): report a problem (claims.js)
-    const claimsLink = el('p', { class: 'small muted claims-line', 'data-testid': 'claims-link' }, 'A printed book arrived damaged, with a printing problem, or not at all? ',
-      el('a', { href: '#/claims', text: 'Report a problem' }));
+    // printed books (Keepsakes, ScrapCasion and Gathering books): owner decision (2 Dec 2026): damage and defect claims by
+    // email only (no claim page; the staff claim tools are unchanged)
+    const claimsLink = el('p', { class: 'small muted claims-line', 'data-testid': 'claims-email' }, CLAIMS_EMAIL);
     (quiet === true ? refreshShow : show)(page(el('h1', { class: 'page', text: 'My Keepsakes' }), intro, empty, grid, claimsLink, testTools));
     covers(ready);
     proofCovers(proofs);
@@ -196,9 +198,8 @@
         reviewable ? el('div', { class: 'actions' }, el('a', { class: 'btn small', href: `#/proof/${b.id}`, text: 'Review proof' }))
           : el('p', { class: 'muted small', text: hard && b.stage === 'preview' && !['failed'].includes(b.status)
             ? 'Your proof appears here when it\'s ready.' : 'See this book in the DayCasion app.' }),
-        // a shipped book: damaged, misprinted or never arrived? (claims.js)
-        b.stage === 'print' && b.status === 'shipped' ? el('div', { class: 'actions' }, el('a', { class: 'btn small secondary', href: `#/claim/${b.id}`,
-          'data-testid': 'claim-link', text: 'Report a problem' })) : null));
+        // a shipped book: problems are reported by email (CLAIMS_EMAIL on the library page; no claim page)
+        null));
   }
   async function proofCovers(books) { // each hardcover preview's current front cover (owner-only private links)
     const list = books.filter((b) => b.cover && b.cover.preview_path);
@@ -713,8 +714,12 @@
     // printed-book claims: the customer's own (claims.js) and the staff queue (staffclaims.js; scope checked by the server)
     const sc = location.hash.match(/^#\/staff\/claims(?:\/(order)\/([0-9a-f-]{36})|\/([0-9a-f-]{36}))?$/i);
     if (sc && window.DcStaffClaims) return window.DcStaffClaims.route(staffCtx, { id: sc[3] || null, order: sc[2] || null });
+    // the former customer claim pages (links in earlier emails): how to email us instead (owner decision, 2 Dec 2026)
     const cl = location.hash.match(/^#\/(?:claims|claim\/([0-9a-f-]{36}))$/i);
-    if (cl && window.DcClaims) return window.DcClaims.route(staffCtx, { orderId: cl[1] || null });
+    if (cl) { document.title = 'A problem with a printed book · DayCasion';
+      return show(page(el('h1', { class: 'page', text: 'A problem with a printed book?' }), el('p', { 'data-testid': 'claims-email' }, CLAIMS_EMAIL),
+        cl[1] ? el('p', { class: 'small muted' }, `Your order number: ${cl[1].slice(0, 8).toUpperCase()}`) : null,
+        el('p', {}, el('a', { href: '#/', text: 'My Keepsakes' })))); }
     const pr = location.hash.match(/^#\/proof\/([0-9a-f-]{36})(?:\/(read)(?:\/(\d{1,4}))?|\/(change))?$/i);
     if (pr) return pr[2] || pr[4] ? viewProofReader(pr[1], Number(pr[3] || 0), pr[4] ? 'change' : null) : viewProof(pr[1]);
     document.title = 'My Keepsakes · DayCasion';

@@ -138,11 +138,13 @@
     const f = { limit: 500 };
     if (state.status) f.status = state.status;
     if (state.q.trim()) f.q = state.q.trim();
-    const [r, pr] = await Promise.all([X.rpc('dc_admin_comp_gifts', { p_filter: f }), X.rpc('dc_admin_rpi_printing', { p_order: null })]);
+    const [r, pr, pp] = await Promise.all([X.rpc('dc_admin_comp_gifts', { p_filter: f }), X.rpc('dc_admin_rpi_printing', { p_order: null }),
+      X.rpc('dc_admin_rpi_paid_printing', {}).catch(() => null)]);
     if (my !== seq) return;
     if (denied(r)) return refusal(DENIED);
     if (!r.ok) return problem('We couldn\'t load the gifts', X.plainErr(r, 'Please try again.'));
     const printing = pr && pr.ok ? pr.data : null;
+    const paid = pp && pp.ok ? pp.data : null; // Section 7 (an older database has no paid printing: nothing shown)
     const d = r.data, c = d.counts || {}, message = d.recipient_message || MESSAGE;
     // issue a gift
     const ref = el('input', { type: 'text', id: 'cg-ref', maxlength: 120, 'data-testid': 'cg-ref', autocomplete: 'off' });
@@ -193,6 +195,7 @@
         el('p', { class: 'small', 'data-testid': 'cg-printing', text: programText(printing) }),
         waitingPanel(printing),
         el('h2', { text: 'Issue a gift' }), form, issued),
+      paid ? paidPanel(paid) : null,
       el('section', { class: 'card', 'data-testid': 'cg-list' }, el('h2', { text: 'Gifts' }),
         el('div', { class: 'cg-counts', 'data-testid': 'cg-counts' }, count('total', 'issued in all'), count('issued', 'not redeemed'), count('redeemed', 'redeemed'),
           count('expired', 'expired'), count('fulfilled', 'fulfilled'), count('revoked', 'revoked'), count('books_ordered', 'books ordered')),
@@ -214,6 +217,62 @@
       el('h3', { text: 'Gift issued' }), el('p', { class: 'small', text: `Valid until ${day(g.expires_at, g.program?.time_zone)}. You can copy the code again from the gift's details at any time.` }),
       codeBox(g.code, 'cg-new-code'), giftCard(g, message),
       el('p', {}, el('a', { href: `#/staff/gifts/${g.gift_id}`, 'data-testid': 'cg-new-open', text: 'Open this gift' }))));
+  }
+
+  // ------------------------------------------------------------ Section 7: paid standalone books (RPI production)
+  // Paid ScrapCasion books go to RPI production automatically after a verified LIVE payment (standalone_sales.production)
+  // when RPI's production price leaves the 20 % contribution margin; the others are HELD here (paid_review) for the
+  // administrator: print anyway (an override of the margin only, never above what the customer paid; note required), or
+  // cancel and refund in Physical book orders. Also the single-use exception for ONE approved order of a deny-listed
+  // account (type AUTHORIZE; the deny list itself never changes).
+  const PAIDSTATE = { requested: 'Waiting for RPI\'s production price', estimated: 'RPI price received', authorized: 'Authorized: sent on the next worker run',
+    submitting: 'Being sent to RPI (production)', consumed: 'Accepted by RPI (production)', failed: 'Sending to RPI (production) failed: checked with RPI first' };
+  function paidRow(it) {
+    const a = it.authorization || {}, m = a.margin || {}, pay = it.payment || {};
+    const state = it.hold === 'paid_review' ? `HELD for your review${it.blocked ? ` (${it.blocked})` : m.ok === false ? ' (margin below the minimum)' : ''}`
+      : a.status ? PAIDSTATE[a.status] || a.status : it.exception && !it.exception.used_at && !it.exception.revoked_at ? 'Exception granted: waiting for the customer\'s payment' : ORDER[it.status] || it.status;
+    const margin = m.rpi_estimate_cents != null ? `RPI ${money(m.rpi_estimate_cents)} + Stripe fee ${money(m.stripe_fee_cents)} (${m.stripe_fee_source === 'estimate' ? 'estimated' : 'actual'}): margin ${money(m.margin_cents)} (${m.margin_pct}% of ${money(m.revenue_ex_tax_cents)}; minimum ${money(m.min_margin_cents)})` : '';
+    const approve = it.hold === 'paid_review' ? el('button', { type: 'button', class: 'btn danger gsmall', 'data-testid': 'cg-paid-approve', text: 'Print for real anyway', onclick: async () => {
+      const res = await ask({ title: 'Print this paid book for real?', ok: 'Print for real', cancelText: 'Keep it held', noteLabel: 'Why (kept in the history)',
+        missing: 'Enter a note: why this book is printed for real.', text: [`${it.customer || ''} · ${it.pages} pages · paid ${money(pay.total_cents)}.`, margin,
+          'It is sent to RPI production on the next worker run. The margin minimum is overridden for this book only; it is never printed for more than the customer paid.'],
+        run: async (note) => { const x = await X.rpc('dc_admin_rpi_paid_approve', { p_order: it.order_id, p_note: note }); return x.ok ? { data: x.data } : { error: X.plainErr(x, 'That didn\'t work. Please try again.') }; } });
+      if (res) list(true);
+    } }) : null;
+    const revokeEx = it.exception && !it.exception.used_at && !it.exception.revoked_at ? el('button', { type: 'button', class: 'btn secondary gsmall', 'data-testid': 'cg-paid-exc-revoke', text: 'Revoke the exception', onclick: async () => {
+      const res = await ask({ title: 'Revoke this exception?', ok: 'Revoke', cancelText: 'Keep it', noteLabel: 'Why (kept in the history)', missing: 'Enter a note.',
+        text: ['The order goes back to the RPI sandbox and to a TEST checkout.'],
+        run: async (note) => { const x = await X.rpc('dc_admin_rpi_paid_exception_revoke', { p_order: it.order_id, p_note: note }); return x.ok ? { data: x.data } : { error: X.plainErr(x, 'That didn\'t work.') }; } });
+      if (res) list(true);
+    } }) : null;
+    return el('li', { 'data-testid': 'cg-paid-row', 'data-order': it.order_id }, el('code', { class: 'cg-code-sm', text: it.order_id.slice(0, 8).toUpperCase() }),
+      ` · ${it.customer || (it.account_deleted ? '(account deleted)' : '')} · ${it.pages} pages · paid ${money(pay.total_cents)}${pay.livemode ? ' (LIVE)' : ' (test)'}${pay.tax_cents ? ` + tax ${money(pay.tax_cents)}` : ''} · `,
+      el('span', { 'data-testid': 'cg-paid-state', text: state }), margin ? el('div', { class: 'small muted', 'data-testid': 'cg-paid-margin', text: margin }) : null,
+      it.exception ? el('div', { class: 'small', text: `Single-order exception by ${it.exception.granted_by || 'an administrator'} on ${when(it.exception.granted_at)}${it.exception.used_at ? ', used by the payment' : it.exception.revoked_at ? ', revoked' : ''}.` }) : null,
+      it.tracking?.number ? el('div', { class: 'small', text: `Tracking ${it.tracking.number}` }) : null, approve, revokeEx);
+  }
+  function paidPanel(pd) {
+    const p = pd.program || {}, items = pd.items || [];
+    const oid = el('input', { type: 'text', id: 'cg-exc-order', maxlength: 36, autocomplete: 'off', 'data-testid': 'cg-exc-order' });
+    const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'cg-exc-error' });
+    const exc = el('form', { class: 'gform', novalidate: true, 'data-testid': 'cg-exc-form', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = '';
+      if (!/^[0-9a-f-]{36}$/i.test(oid.value.trim())) { err.textContent = 'Enter the order number (the full id shown in Physical book orders).'; return; }
+      const res = await ask({ title: 'Allow THIS one order to be paid and printed for real?', ok: 'Grant the exception', cancelText: 'Cancel', noteLabel: 'Why (kept in the history)',
+        missing: 'Enter a note.', text: ['Only for an approved, unpaid standalone book of an account that is on the deny list (e.g. the owner\'s first controlled purchase).',
+          'The deny list doesn\'t change. Every other switch and check still applies. It can be used once, by this order\'s payment; at most one exception is open at a time.',
+          'Type AUTHORIZE at the end of your note to confirm.'],
+        run: async (note) => { const m = /\bAUTHORIZE\s*$/.exec(note); if (!m) return { error: 'End the note with the word AUTHORIZE.' };
+          const x = await X.rpc('dc_admin_rpi_paid_exception_grant', { p_order: oid.value.trim(), p_note: note.slice(0, m.index).trim() || note, p_word: 'AUTHORIZE' });
+          return x.ok ? { data: x.data } : { error: X.plainErr(x, 'That didn\'t work. Please try again.') }; } });
+      if (res) list(true);
+    } }, el('label', { class: 'field', for: 'cg-exc-order' }, el('span', { class: 'flabel', text: 'Order number' }), oid), err,
+      el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'btn secondary', text: 'Single-order exception…', 'data-testid': 'cg-exc-open' })));
+    return el('section', { class: 'card', 'data-testid': 'cg-paid' }, el('h2', { text: 'Paid ScrapCasion books (RPI production)' }),
+      el('p', { class: 'small', 'data-testid': 'cg-paid-program', text: `Live payments are ${p.live_payments ? 'ON' : 'OFF'}; paid production printing is ${p.production_enabled ? 'ON' : 'OFF'}; `
+        + `Stripe Tax is ${p.tax_automatic ? 'ON' : 'OFF'}. Verified live payments go to RPI production automatically when RPI's price leaves at least ${(p.margin || {}).min_pct ?? 20}% of the book and shipping revenue (after the Stripe fee); the others wait here.` }),
+      items.length ? el('ul', { 'data-testid': 'cg-paid-list' }, items.map(paidRow)) : el('p', { class: 'small muted', 'data-testid': 'cg-paid-none', text: 'No paid book or exception yet.' }),
+      el('h3', { text: 'Single-order exception (deny-listed account)' }), exc);
   }
 
   // ------------------------------------------------------------ printing decisions (RPI production gate)

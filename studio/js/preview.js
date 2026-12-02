@@ -6,12 +6,12 @@
 // Anything that needs attention (a photo that may print soft, text that doesn't fit its box, an item near the edge
 // that may be trimmed, blank pages added) is listed with its page. Regular scrapbooks are approved and ordered in the
 // app; Gathering scrapbooks are approved and ordered here (gorder.js).
-import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=9865772750';
-import { rpc, signed, linkOf } from './api.js?v=9865772750';
-import { isDesktop, state } from './app.js?v=9865772750';
-import { gatheringPanel } from './gorder.js?v=9865772750';
-import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=9865772750';
-import { DEDICATION_LABEL } from './formats.js?v=9865772750';
+import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=27367287a4';
+import { rpc, signed, linkOf } from './api.js?v=27367287a4';
+import { isDesktop, state } from './app.js?v=27367287a4';
+import { gatheringPanel } from './gorder.js?v=27367287a4';
+import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=27367287a4';
+import { DEDICATION_LABEL } from './formats.js?v=27367287a4';
 
 const WARN = {
   photo_soft: (w) => `A photo may print slightly soft (about ${w.ppi} pixels per inch). A larger version of the photo, or a smaller photo box, prints sharper.`,
@@ -20,11 +20,13 @@ const WARN = {
   near_edge: () => 'Text or a sticker is close to the edge of the page and may be trimmed. Move it inside the dotted safe line.',
   logo_overlap: (w) => w.kind === 'text' ? 'Text on the front cover is under the area at the top where your company’s logo prints. Move the text away from the logo area in the editor, then make a new preview: this book can’t be approved until then.'
     : 'Something on the front cover is under the area at the top where your company’s logo prints, so the logo will cover it. You can move it in the editor.',
-  blank_pages_added: (w) => `${w.count} blank page${w.count === 1 ? ' was' : 's were'} added at the end: printed books have at least 20 pages and an even number of pages.`,
+  blank_pages_added: (w) => `${w.count} blank page${w.count === 1 ? ' was' : 's were'} added at the end: printed books have at least 20 pages and an even number of pages.`
+    + (blankShown ? ` ${w.count === 1 ? 'It is' : 'They are'} shown at the end of this preview.` : ''),
 };
 // printed pages (the preview's images): with a corporate dedication page (printed page 1, added automatically) the
 // member's page k is printed page k + 1, and is named "Page k" as in the editor
 let dedicated = false;
+let blankShown = false; // Section 7: the preview includes the blank pages added at the end (standalone books)
 const pageName = (p) => (p == null ? '' : p === 0 ? 'Cover' : dedicated && p === 1 ? DEDICATION_LABEL : `Page ${dedicated ? p - 1 : p}`);
 // waiting for a preview: every 3 s; after 10 minutes "taking longer than usual" (with Check again) and every 15 s;
 // after 30 minutes polling stops (Check again starts it again). Checking only reads the same preview (dc_scrap_proof):
@@ -138,6 +140,8 @@ export async function previewView(projectId, $app) {
     manifest = await (await fetch(u[manPath], { cache: 'no-store', referrerPolicy: 'no-referrer' })).json();
   } catch (e) { wrap.replaceChildren(h('p', { class: 'sc-error' }, 'The preview pages couldn’t be opened. Please try again.')); return; }
   dedicated = !!manifest.dedication || manifest.pages.some((p) => p.kind === 'dedication');
+  blankShown = manifest.pages.some((p) => p.kind === 'blank');
+  const nameOf = (i) => (manifest.pages[i]?.kind === 'blank' ? `${pageName(i)} (blank page added)` : pageName(i));
   const folder = manPath.replace(/\/(reader|clean)\/manifest\.json$/, '');
   const paths = manifest.pages.map((p) => `${folder}/${p.file}`);
   const urls = await signed('keepsakes', paths, PAGE_LINK_S);
@@ -153,8 +157,8 @@ export async function previewView(projectId, $app) {
     // the pages' links: signed again when they are about to run out (cached while fresh)
     const fresh = await signed('keepsakes', idx.map((i) => paths[i]), PAGE_LINK_S).catch(() => ({}));
     if (my !== showing) return; // a later page turn won
-    viewer.replaceChildren(...idx.map((i) => h('figure', { class: `sc-proof-page${dedicated && i === 1 ? ' sc-proof-ded' : ''}`, dataset: dedicated && i === 1 ? { testid: 'proof-dedication' } : null }, h('img', { src: fresh[paths[i]] || linkOf('keepsakes', paths[i]) || urls[paths[i]], alt: manifest.pages[i].text ? `${pageName(i)}: ${manifest.pages[i].text.slice(0, 120)}` : pageName(i), dataset: { testid: `proof-${i}` } }),
-      h('figcaption', {}, pageName(i)))));
+    viewer.replaceChildren(...idx.map((i) => h('figure', { class: `sc-proof-page${dedicated && i === 1 ? ' sc-proof-ded' : ''}`, dataset: dedicated && i === 1 ? { testid: 'proof-dedication' } : null }, h('img', { src: fresh[paths[i]] || linkOf('keepsakes', paths[i]) || urls[paths[i]], alt: manifest.pages[i].text ? `${pageName(i)}: ${manifest.pages[i].text.slice(0, 120)}` : nameOf(i), dataset: { testid: `proof-${i}` } }),
+      h('figcaption', { dataset: manifest.pages[i]?.kind === 'blank' ? { testid: 'proof-blank' } : null }, nameOf(i)))));
     counter.textContent = idx.map(pageName).join(' and ') + ` of ${pages - 1} pages${dedicated ? ' (including the dedication page)' : ''}`;
   };
   const step = (d) => { const pages = manifest.pages.length; if (spread) { at = at === 0 ? (d > 0 ? 1 : 0) : at === 1 && d < 0 ? 0 : Math.max(0, Math.min(pages - 1, (at % 2 ? at - 1 : at) + 2 * d)); if (at < 0) at = 0; } else at = Math.max(0, Math.min(pages - 1, at + d)); show(); };

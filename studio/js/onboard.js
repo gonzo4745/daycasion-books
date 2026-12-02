@@ -20,10 +20,10 @@
 // #/join/<code> is still accepted, but the router (app.js) moves the code into the intent and rewrites that same
 // history entry to #/gift or #/join at once (history.replaceState); every later address of the flow is #/gift[/...] or
 // #/join[/...] without the code, and resuming always reads the stored intent, never the address.
-import { h, btn, toast } from './ui.js?v=9865772750';
-import { loadSession, rpc, ApiError } from './api.js?v=9865772750';
-import { centered, logo, signOutNow, registerView, signInView, route, isPhone, recordTerms, termsCheck, TERMS_NEEDED, needsTerms, GIFT_INVALID, GIFT_REVOKED, openWorkspace, routeNow } from './app.js?v=9865772750';
-import { attendanceChoice, ATTEND_NEEDED, isGift, giftMessage, zoneName, dayText, occasionText, FORMAT_LABEL } from './formats.js?v=9865772750';
+import { h, btn, toast } from './ui.js?v=27367287a4';
+import { loadSession, rpc, ApiError } from './api.js?v=27367287a4';
+import { centered, logo, signOutNow, registerView, signInView, route, isPhone, recordTerms, termsCheck, TERMS_NEEDED, needsTerms, GIFT_INVALID, GIFT_REVOKED, openWorkspace, routeNow } from './app.js?v=27367287a4';
+import { attendanceChoice, ATTEND_NEEDED, isGift, giftMessage, zoneName, dayText, occasionText, FORMAT_LABEL } from './formats.js?v=27367287a4';
 
 // ---- the intent --------------------------------------------------------------------------------------------------
 const KEY = 'dc-studio-intent', TTL = 24 * 3600 * 1000;
@@ -113,7 +113,7 @@ function accountStepView(flow) {
 // ---- step 3: the email -------------------------------------------------------------------------------------------
 async function verifyStepView(flow, email) {
   const seq = routeNow();
-  const { verifyEmailBox } = await import('./gorder.js?v=9865772750');
+  const { verifyEmailBox } = await import('./gorder.js?v=27367287a4');
   if (seq !== routeNow()) return;
   const advance = () => { stopWatch(); route(); };
   const box = verifyEmailBox(advance, { intro: `We’ll email a 6-digit code to ${email}. Already have a code from us? Enter it below.` });
@@ -253,5 +253,5 @@ function confirmView(flow, code, r, notice = '') {
   ...details(r), attend ? attend.el : null, termsLabel, err, go,
   h('p', { class: 'sc-small sc-muted' }, h('a', { href: '#', dataset: { testid: 'confirm-back' }, onclick: (e) => { e.preventDefault(); intent.set(flow, ''); codeStepView(flow, r.account_email); } }, 'Use a different code'),
     ' · ', h('a', { href: '#/', dataset: { testid: 'onboard-cancel' }, onclick: (e) => { e.preventDefault(); cancel(); } }, 'Cancel')),
-  isPhone() ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'confirm-phone' } }, 'You can confirm on this phone. To make your scrapbook, open books.daycasion.com/studio on a computer.') : null));
+  isPhone() ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'confirm-phone' } }, 'You can confirm on this phone. To make your scrapbook, on a computer go to DayCasion.com and choose ScrapCasion Studio.') : null));
 }

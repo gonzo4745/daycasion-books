@@ -9,9 +9,9 @@
 // the number of photos (photo_limit null: only storage is shown); each scrapbook has 45 days from its creation to be
 // completed and ordered (dc_scrap_home(true) projects: standalone_ends_at; "Complete and order by <date>"); after that
 // (no plan) editing, previews and checkout are refused with the server's message (STANDALONE_ENDED).
-import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=9865772750';
-import { rpc, authed, ApiError } from './api.js?v=9865772750';
-import { addressForm } from './gorder.js?v=9865772750';
+import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=27367287a4';
+import { rpc, authed, ApiError } from './api.js?v=27367287a4';
+import { addressForm } from './gorder.js?v=27367287a4';
 
 const fmtBytes = (b) => (!b ? '0 MB' : b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace(/\.0$/, '')} GB` : `${Math.max(0.1, b / 1048576).toFixed(1).replace(/\.0$/, '')} MB`);
 /** Standalone ScrapCasion is switched on and this account may use it. */
@@ -33,10 +33,11 @@ export function allowanceInfo(home) {
   return { ok: !full, text: (counted
     ? `ScrapCasion without a subscription allows ${a.photo_limit} photos and ${fmtBytes(a.storage_bytes)}: you’ve used ${a.used_photos} photo${a.used_photos === 1 ? '' : 's'} and ${fmtBytes(a.used_bytes)}.`
     : `ScrapCasion without a subscription includes ${fmtBytes(a.storage_bytes)} of photo storage (no limit on the number of photos): you’ve used ${fmtBytes(a.used_bytes)} of ${fmtBytes(a.storage_bytes)}.`)
-    + (full ? ' Delete photos you no longer use, or subscribe in the DayCasion app with this email for more.' : '') };
+    + (full ? ' To add more, delete photos you don’t need: choose the × on a photo in Uploaded photos (a photo that is on a page must be removed from the page first).' : '') };
 }
 
-// ---- Round 5: each standalone scrapbook's window (45 days from its creation) --------------------------------------
+// ---- Round 5: each standalone scrapbook's window (45 days; owner decision B, 2 Dec 2026: per account: a scrapbook that
+// replaces a deleted one keeps the deadline, the server sets standalone_ends_at) ----------------------------------------
 export const keepDays = (home) => Number(home?.standalone?.keep_days) || 45;
 /** The server's refusal after the window (dc_scrap_edit_error / dc_scrap_proof_request / dc_keepsake_checkout_begin). */
 export const STANDALONE_ENDED = (days = 45) => `The ${days} days to finish and order this scrapbook have ended. To keep making and ordering scrapbooks, subscribe in the DayCasion app with this email address.`;
@@ -67,11 +68,23 @@ export function priceRule(home) {
   const hc = home?.hardcover, p = hc?.pricing;
   if (!p || p.base_cents == null || p.included_pages == null || p.per_page_cents == null) return null;
   return { base: Number(p.base_cents), included: Number(p.included_pages), perPage: Number(p.per_page_cents),
-    max: p.max_pages != null ? Number(p.max_pages) : null, shipping: hc.shipping_cents != null ? Number(hc.shipping_cents) : null };
+    max: p.max_pages != null ? Number(p.max_pages) : null, shipping: hc.shipping_cents != null ? Number(hc.shipping_cents) : null,
+    min: hc.min_pages != null ? Number(hc.min_pages) : 20 };
 }
 export const priceRuleText = (r) => `Your printed 8 × 10 in hardcover is ${money(r.base)} for up to ${r.included} pages, plus ${money(r.perPage)} for each additional page${r.max ? ` (up to ${r.max} pages)` : ''}${r.shipping != null ? `, and ${money(r.shipping)} standard shipping` : ''}.`;
-/** A preview's price, line by line: included pages, additional pages, shipping, total (tax: none is charged today). */
-export function priceBreakdown(proof, home) {
+/** Section 7: the final page count and the blank pages added, in words (from the server's preview: pages_designed is
+ *  what the customer made, page_count what is printed and charged). */
+export function pagesNote(proof, home) {
+  const r = priceRule(home), designed = Number(proof.pages_designed), printed = Number(proof.page_count);
+  if (!designed || !printed) return null;
+  const blank = Math.max(0, printed - designed), charged = r ? Math.min(blank, Math.max(0, printed - r.included)) : 0;
+  return h('p', { class: 'sc-small', dataset: { testid: 'pages-note', printed: String(printed), blank: String(blank) } },
+    blank ? `Your scrapbook has ${designed} page${designed === 1 ? '' : 's'} and will be printed with ${printed} pages: ${blank} blank page${blank === 1 ? ' is' : 's are'} added at the end, because printed books have at least ${r?.min ?? 20} pages and an even number of pages. ${blank === 1 ? 'It is' : 'They are'} shown at the end of the preview.`
+      + (charged ? ` ${charged === blank ? (blank === 1 ? 'It is' : 'They are') : `${charged} of them are`} above the ${r.included} included pages, so ${charged === 1 ? 'it is' : 'they are'} charged at ${money(r.perPage)} per page like every printed page.` : '')
+      : `Your scrapbook will be printed with ${printed} pages, exactly as designed.`);
+}
+/** A preview's price, line by line: included pages, additional pages, shipping, tax, total. */
+export function priceBreakdown(proof, home, tax = 'none') {
   const r = priceRule(home);
   if (!r || proof.price_cents == null || !proof.page_count) return null;
   const extra = Math.max(0, proof.page_count - r.included), ship = proof.shipping_cents ?? r.shipping ?? 0;
@@ -80,7 +93,8 @@ export function priceBreakdown(proof, home) {
     row(`8 × 10 in hardcover, ${proof.page_count} pages (up to ${r.included} pages included)`, money(r.base), 'price-base'),
     extra ? row(`${extra} additional page${extra === 1 ? '' : 's'} × ${money(r.perPage)}`, money(extra * r.perPage), 'price-extra') : null,
     row('Standard shipping', money(ship), 'price-shipping'),
-    row(h('strong', {}, 'Total'), h('strong', {}, money(proof.price_cents + ship)), 'price-total')));
+    tax === 'stripe' ? row('Sales tax', 'Calculated on the payment page', 'price-tax') : null,
+    row(h('strong', {}, tax === 'stripe' ? 'Total before tax' : 'Total'), h('strong', {}, money(proof.price_cents + ship)), 'price-total')));
 }
 
 /** The home page's note (null while the switch is off: the page is as before). */
@@ -95,7 +109,7 @@ export function standaloneHomeNote(home) {
       priceRule(home) ? h('p', { class: 'sc-small', dataset: { testid: 'standalone-price' } }, priceRuleText(priceRule(home))) : null,
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-one' } }, 'You can work on one scrapbook at a time. Once you’ve ordered its hardcover, you can start another.'),
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-allowance' } }, a.text),
-      h('p', { class: 'sc-small', dataset: { testid: 'standalone-window-note' } }, `Each scrapbook has ${keepDays(home)} days from when you create it to be completed and ordered. After that, scrapbooks that weren’t ordered are removed ${Number(sa.cleanup_grace_hours) || 24} hours later (books you ordered aren’t affected). Ordering closes when the ${keepDays(home)} days end: the ${Number(sa.cleanup_grace_hours) || 24} hours after them are only for the removal.`),
+      h('p', { class: 'sc-small', dataset: { testid: 'standalone-window-note' } }, `You have ${keepDays(home)} days from when you start your scrapbook to complete and order it. If you delete it and start again, the new scrapbook keeps the same deadline (deleting doesn’t restart the ${keepDays(home)} days); once you’ve ordered a book, your next scrapbook gets its own ${keepDays(home)} days. After that, scrapbooks that weren’t ordered are removed ${Number(sa.cleanup_grace_hours) || 24} hours later (books you ordered aren’t affected). Ordering closes when the ${keepDays(home)} days end: the ${Number(sa.cleanup_grace_hours) || 24} hours after them are only for the removal.`),
       h('p', { class: 'sc-small sc-muted' }, 'If you subscribe in the DayCasion app later with this same email, you keep this account and your scrapbooks.')));
   }
   if (!sa.eligible && !home.subscriber && !home.can_edit) {
@@ -136,7 +150,7 @@ export function standalonePanel({ proof, orderId, rerender, project = null, home
   }
   if (!proof.current) { box.replaceChildren(...out); return box; }
   const bd = priceBreakdown(proof, home); // Section 6 Phase 2: the price, line by line, before ordering
-  if (bd) out.push(h('h3', {}, 'Your price'), bd);
+  if (bd) out.push(h('h3', {}, 'Your price'), pagesNote(proof, home), bd); // Section 7: final page count + blank pages first
   if (proof.status === 'proof_ready') {
     const ack = h('input', { type: 'checkbox', id: 'approve-ack', dataset: { testid: 'approve-ack' } });
     const err = h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'approve-error' } });
@@ -154,13 +168,28 @@ export function standalonePanel({ proof, orderId, rerender, project = null, home
   out.push(h('p', { class: 'sc-badge ok', dataset: { testid: 'approved' } }, 'You approved this final proof.'));
   const addr = addressForm('ship'), err = h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'order-error' } });
   const total = proof.price_cents + (proof.shipping_cents || 0);
+  // Section 7: the mandatory acknowledgment before payment (the owner's text and its version come from the server, which
+  // records it on the order and refuses the checkout without it)
+  const ackBox = h('input', { type: 'checkbox', id: 'purchase-ack', dataset: { testid: 'purchase-ack' } });
+  const ackText = h('span', { dataset: { testid: 'purchase-ack-text' } });
+  const ackWrap = h('label', { class: 'sc-check', hidden: true, dataset: { testid: 'purchase-ack-box' } }, ackBox, ' ', ackText);
+  let ack = null;
+  rpc('dc_standalone_purchase_info', { p_order_id: orderId }).then((info) => {
+    if (info?.acknowledgment?.required) { ack = info.acknowledgment; ackText.textContent = ack.text; ackWrap.hidden = false; ackBox.checked = false; }
+    if (info?.tax === 'stripe') totalLine.replaceChildren(h('strong', {}, `Total ${money(total)} plus any sales tax`), ` (${money(proof.price_cents)} + ${money(proof.shipping_cents)} standard shipping; sales tax is calculated on Stripe’s secure page)`);
+  }).catch(() => { /* an older server: no acknowledgment step */ });
   const pay = btn('Continue to secure payment', async () => {
     err.textContent = ''; const [a, problem] = addr.value(); if (!a) { err.textContent = problem; return; }
+    if (ack && !ackBox.checked) { err.textContent = 'Please tick the box to confirm before paying.'; ackBox.focus(); return; }
     if (!(await confirmDialog('Go to payment?', `Your book will be printed exactly as approved and shipped to ${a.name}, ${a.address1}, ${a.city}, ${a.state} ${a.postal}. You’ll pay ${money(total)} on Stripe’s secure page.`, 'Continue to payment'))) return;
     pay.disabled = true;
-    try { await payWithStripe(orderId, a); } catch (e) { if (e.message !== 'signed-out') err.textContent = e.message; pay.disabled = false; }
+    try {
+      if (ack) await rpc('dc_standalone_purchase_ack', { p_order_id: orderId, p_version: ack.version, p_accepted: true });
+      await payWithStripe(orderId, a);
+    } catch (e) { if (e.message !== 'signed-out') err.textContent = e.message; pay.disabled = false; }
   }, { kind: 'primary', testid: 'pay' });
-  out.push(addr.el, h('p', { dataset: { testid: 'total' } }, h('strong', {}, `Total ${money(total)}`), ` (${money(proof.price_cents)} + ${money(proof.shipping_cents)} standard shipping)`),
+  const totalLine = h('p', { dataset: { testid: 'total' } }, h('strong', {}, `Total ${money(total)}`), ` (${money(proof.price_cents)} + ${money(proof.shipping_cents)} standard shipping)`);
+  out.push(pagesNote(proof, home), addr.el, totalLine, ackWrap,
     pay, err, h('p', { class: 'sc-small sc-muted' }, 'You’ll pay on Stripe’s secure page and come back here. Your book is printed after payment.'));
   box.replaceChildren(...out);
   return box;

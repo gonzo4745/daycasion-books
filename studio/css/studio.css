@@ -285,6 +285,7 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 .sc-lp-steps li::before{content:counter(step);display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700}
 .sc-lp-steps h3{font-size:17px;margin:12px 0 6px}.sc-lp-steps p{margin:0;color:#4A4E60;font-size:15px;line-height:1.5}
 .sc-lp-soon{margin:22px auto 0;font-size:14.5px}
+.sc-lp-soon-date{display:block;margin:0 0 6px;font-size:clamp(22px,2.4vw,30px);font-weight:700;color:var(--navy);letter-spacing:.01em}
 .sc-lp-foot{margin-top:64px;border-top:1px solid var(--line);padding:28px 40px 40px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:#4A4E60;font-size:14px}
 .sc-lp-foot img{height:30px;width:auto;display:block}.sc-lp-foot p{margin:0}
 .sc-lp-foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px}.sc-lp-foot a{color:var(--navy)}

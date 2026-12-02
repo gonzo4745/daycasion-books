@@ -1,3 +1,6 @@
+/* RETIRED (owner decision, 2 Dec 2026): damage and defect claims are handled only by email to info@daycasion.com; this
+ * customer claim page is no longer loaded (index.html) or linked; #/claims and #/claim/<order> show the email route
+ * (owner.js). Kept for reference; the staff claim tools (staffclaims.js) and the claims data are unchanged. */
 /* books.daycasion.com: reporting a problem with a printed book (Section 3 round 2 claims). Phones are the main device
  * (people photograph the damage with their phone; ScrapCasion Studio on a phone only adds photos), so this lives here,
  * for every printed book the customer can see: Keepsakes hardcovers/softcovers, ScrapCasion scrapbooks and Gathering
