@@ -1,14 +1,17 @@
 // ScrapCasion Studio: the preview. The pages shown are images made from the book's print files (the same files the
 // DayCasion app shows for the final approval and RPI prints), so what you see here is what will be printed.
+// Section 6 Phase 3: until the book is paid for or placed, the pages carry a repeated "PREVIEW" watermark (screen
+// copies); afterwards the server names the clean proof (clean_manifest_path) and the same pages show without it. The
+// print files themselves are never shown or downloadable; page links are short-lived (PAGE_LINK_S).
 // Anything that needs attention (a photo that may print soft, text that doesn't fit its box, an item near the edge
 // that may be trimmed, blank pages added) is listed with its page. Regular scrapbooks are approved and ordered in the
 // app; Gathering scrapbooks are approved and ordered here (gorder.js).
-import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=1bbc0b0a2e';
-import { rpc, signed, linkOf } from './api.js?v=1bbc0b0a2e';
-import { isDesktop, state } from './app.js?v=1bbc0b0a2e';
-import { gatheringPanel } from './gorder.js?v=1bbc0b0a2e';
-import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=1bbc0b0a2e';
-import { DEDICATION_LABEL } from './formats.js?v=1bbc0b0a2e';
+import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=9865772750';
+import { rpc, signed, linkOf } from './api.js?v=9865772750';
+import { isDesktop, state } from './app.js?v=9865772750';
+import { gatheringPanel } from './gorder.js?v=9865772750';
+import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=9865772750';
+import { DEDICATION_LABEL } from './formats.js?v=9865772750';
 
 const WARN = {
   photo_soft: (w) => `A photo may print slightly soft (about ${w.ppi} pixels per inch). A larger version of the photo, or a smaller photo box, prints sharper.`,
@@ -26,6 +29,7 @@ const pageName = (p) => (p == null ? '' : p === 0 ? 'Cover' : dedicated && p ===
 // waiting for a preview: every 3 s; after 10 minutes "taking longer than usual" (with Check again) and every 15 s;
 // after 30 minutes polling stops (Check again starts it again). Checking only reads the same preview (dc_scrap_proof):
 // it never asks for a new one. window.__scPreviewTiming overrides these for tests.
+const PAGE_LINK_S = 600; // proof page links: 10 minutes (signed again before they run out)
 const TIMING = () => ({ fast: 3000, slow: 15000, slowAfter: 10 * 60000, stopAfter: 30 * 60000, ...(window.__scPreviewTiming || {}) });
 
 export async function previewView(projectId, $app) {
@@ -126,16 +130,17 @@ export async function previewView(projectId, $app) {
       btn('Try again', async () => { const id = await makeNew(); if (id) previewView(projectId, $app); }, { kind: 'primary' })));
     return;
   }
-  // the pages, from the proof's manifest
+  // the pages, from the proof's manifest: the clean proof once the book is ordered, else the watermarked preview
+  const clean = !!proof.clean_manifest_path, manPath = proof.clean_manifest_path || proof.manifest_path;
   let manifest;
   try {
-    const u = await signed('keepsakes', [proof.manifest_path]);
-    manifest = await (await fetch(u[proof.manifest_path], { cache: 'no-store', referrerPolicy: 'no-referrer' })).json();
+    const u = await signed('keepsakes', [manPath], PAGE_LINK_S);
+    manifest = await (await fetch(u[manPath], { cache: 'no-store', referrerPolicy: 'no-referrer' })).json();
   } catch (e) { wrap.replaceChildren(h('p', { class: 'sc-error' }, 'The preview pages couldn’t be opened. Please try again.')); return; }
   dedicated = !!manifest.dedication || manifest.pages.some((p) => p.kind === 'dedication');
-  const folder = proof.manifest_path.replace(/\/reader\/manifest\.json$/, '');
+  const folder = manPath.replace(/\/(reader|clean)\/manifest\.json$/, '');
   const paths = manifest.pages.map((p) => `${folder}/${p.file}`);
-  const urls = await signed('keepsakes', paths, 3600);
+  const urls = await signed('keepsakes', paths, PAGE_LINK_S);
   let at = 0, spread = true;
   const viewer = h('div', { class: 'sc-viewer', dataset: { testid: 'viewer' } });
   const counter = h('span', { class: 'sc-muted' });
@@ -146,7 +151,7 @@ export async function previewView(projectId, $app) {
     let idx = [at];
     if (spread && at > 0) { const left = at % 2 === 0 ? at : at - 1; idx = left === 0 ? [1] : [left, left + 1].filter((i) => i < pages); }
     // the pages' links: signed again when they are about to run out (cached while fresh)
-    const fresh = await signed('keepsakes', idx.map((i) => paths[i]), 3600).catch(() => ({}));
+    const fresh = await signed('keepsakes', idx.map((i) => paths[i]), PAGE_LINK_S).catch(() => ({}));
     if (my !== showing) return; // a later page turn won
     viewer.replaceChildren(...idx.map((i) => h('figure', { class: `sc-proof-page${dedicated && i === 1 ? ' sc-proof-ded' : ''}`, dataset: dedicated && i === 1 ? { testid: 'proof-dedication' } : null }, h('img', { src: fresh[paths[i]] || linkOf('keepsakes', paths[i]) || urls[paths[i]], alt: manifest.pages[i].text ? `${pageName(i)}: ${manifest.pages[i].text.slice(0, 120)}` : pageName(i), dataset: { testid: `proof-${i}` } }),
       h('figcaption', {}, pageName(i)))));
@@ -163,6 +168,8 @@ export async function previewView(projectId, $app) {
     web ? null : h('h2', {}, 'Printed hardcover'), web ? null : h('p', { dataset: { testid: 'price' } }, `8 × 10 in hardcover, ${proof.page_count} pages: ${money(proof.price_cents)}`, h('br'), `Standard shipping ${money(proof.shipping_cents)} (contiguous US and Washington, DC)`),
     !web && total ? h('p', {}, h('strong', {}, `Total ${money(total)}`)) : null,
     h('p', { class: 'sc-small sc-muted' }, web ? `Preview made ${fmtDate(proof.created_at)}.` : `Preview made ${fmtDate(proof.created_at)}. The price is guaranteed until ${fmtDate(proof.quote_expires_at)}.`),
+    clean ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'proof-mode', mode: 'clean' } }, 'Your book is ordered, so these pages are shown without the watermark. They are screen copies for checking; your book is printed from the full-resolution print files.')
+      : proof.preview_watermarked ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'proof-mode', mode: 'watermarked' } }, 'Preview pages carry a “PREVIEW” watermark. Your printed book has no watermark. Once your book is ordered, this page shows it without the watermark.') : null,
     h('h3', {}, warnings.length ? 'Please check' : 'Ready to print'),
     warnings.length ? h('ul', { class: 'sc-warnings', dataset: { testid: 'warnings' } }, warnings.map((w) => h('li', {}, w.page != null ? h('button', { type: 'button', class: 'sc-link', onclick: () => { at = w.page; show(); } }, pageName(w.page)) : null, ' ', (WARN[w.code] || (() => w.code))(w))))
       : h('p', { class: 'sc-muted' }, 'Nothing needs attention.'),
@@ -172,7 +179,7 @@ export async function previewView(projectId, $app) {
     : sweb ? h('div', {}, standalonePanel({ proof, orderId, rerender, project, home }),
       proof.stage === 'preview' ? h('p', { class: 'sc-small sc-muted' }, 'Want to change something? Edit the scrapbook, then make a new preview. A changed scrapbook always needs a new preview and approval.') : null)
     : h('div', { class: 'sc-note', role: 'note' }, icon('book'), h('div', {}, h('strong', {}, 'Approve and order in the DayCasion app'),
-      h('p', {}, 'Open the DayCasion app, go to ScrapCasion and choose this scrapbook to review the final proof, approve it and order your eBook or printed hardcover.'),
+      h('p', {}, 'Open the DayCasion app, go to ScrapCasion and choose this scrapbook to review the final proof, approve it and order your printed hardcover.'),
       h('p', { class: 'sc-small sc-muted' }, 'Want to change something? Edit the scrapbook here, then make a new preview. A changed scrapbook always needs a new preview and approval.'))),
     !web && !sweb && proof.approved && proof.current ? h('p', { class: 'sc-badge ok' }, 'You approved this preview in the app.') : null);
   wrap.replaceChildren(h('div', { class: 'sc-preview-body' }, h('div', { class: 'sc-preview-main' },

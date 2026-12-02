@@ -7,13 +7,13 @@
 // dc_account_plan (the app's plan read), dc_gathering_studio_info / dc_gathering_order_options (sponsored book), and
 // dc_keepsake_my_keepsakes (books on their way). Deleting calls the existing delete-account function exactly as the
 // app does (POST {confirm: 'DELETE'} with the member's own sign-in); its protections and refusals are the server's.
-import { h, btn, icon, toast, fmtDate } from './ui.js?v=1bbc0b0a2e';
-import { rpc, authed, signOut, currentEmail } from './api.js?v=1bbc0b0a2e';
-import { shell, state, lastDay } from './app.js?v=1bbc0b0a2e';
-import { verifyEmailBox } from './gorder.js?v=1bbc0b0a2e';
-import { Doc } from './doc.js?v=1bbc0b0a2e';
-import { formatBlock, headLine, isGifting, isGift } from './formats.js?v=1bbc0b0a2e'; // Round 4: formats, Corporate Gifting; Round 8: ScrapCasion gifts
-import { standaloneOn, allowanceInfo, keepDays } from './standalone.js?v=1bbc0b0a2e';
+import { h, btn, icon, toast, fmtDate } from './ui.js?v=9865772750';
+import { rpc, authed, signOut, currentEmail } from './api.js?v=9865772750';
+import { shell, state, lastDay } from './app.js?v=9865772750';
+import { verifyEmailBox } from './gorder.js?v=9865772750';
+import { Doc } from './doc.js?v=9865772750';
+import { formatBlock, headLine, isGifting, isGift } from './formats.js?v=9865772750'; // Round 4: formats, Corporate Gifting; Round 8: ScrapCasion gifts
+import { standaloneOn, allowanceInfo, keepDays } from './standalone.js?v=9865772750';
 
 const LEGAL_DELETE = 'https://legal.daycasion.com/delete-account.html';
 const SUPPORT = 'info@daycasion.com';

@@ -311,3 +311,14 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
   .sc-lp-gallery,.sc-lp-how{margin-top:44px}.sc-lp-gallery>p{font-size:15px}
   .sc-lp-foot{padding:24px 16px 32px}
 }
+
+/* Section 6 Phase 1: account-first codes (onboard.js) */
+.sc-steps{margin:12px 0 4px;padding-left:22px;color:var(--muted,#6b6357);font-size:.92rem}.sc-steps li{margin:2px 0}.sc-steps li.on{color:inherit;font-weight:700}.sc-steps li.done{text-decoration:line-through;opacity:.75}
+.sc-acct-bar{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#F3EFE8;font-size:.9rem;overflow-wrap:anywhere}
+.sc-confirm{width:min(560px,100%)}.sc-confirm-acct{margin:14px 0;padding:12px 14px;border:2px solid #CBD7EE;border-radius:var(--radius);background:#EEF3FB}
+.sc-confirm-acct p{margin:2px 0}.sc-confirm-email{font-size:1.25rem;font-weight:700;overflow-wrap:anywhere}
+.sc-confirm-list{margin:10px 0;padding-left:20px;line-height:1.45}.sc-confirm-list li{margin:8px 0;overflow-wrap:anywhere}
+.sc-gathering.sc-focus{outline:3px solid #CBD7EE;outline-offset:4px}
+
+/* Section 6 Phase 2: the standalone price, line by line */
+.sc-price{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:.95rem}.sc-price td{padding:5px 0;border-bottom:1px solid var(--line)}.sc-price .sc-num{text-align:right;white-space:nowrap;padding-left:12px}.sc-price tr:last-child td{border-bottom:0}

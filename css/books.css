@@ -503,6 +503,14 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 @media (max-width: 560px) { .cg-dl { grid-template-columns: 1fr; } .cg-dl dd { margin-bottom: 6px; } }
 .cg-history { margin: 0; padding-left: 18px; }
 .cg-history li { margin: 0 0 6px; }
+/* RPI production gate: printing decisions for gift books */
+.cg-held { margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.cg-held h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.cg-held ul { margin: 0; padding-left: 18px; }
+.cg-held li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.cg-print { padding: 12px 0; border-top: 1px solid var(--line); }
+.cg-print:first-of-type { border-top: 0; }
+.cg-print [data-testid=cg-print-status] { font-weight: 600; }
 .stag.cgs-issued { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--heading); }
 .stag.cgs-redeemed, .stag.cgs-fulfilled { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .stag.cgs-expired, .stag.cgs-revoked { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }

@@ -12,10 +12,10 @@
 //   copies after the book's print files were removed (60 days after it shipped; dc_gathering_copies_info): the
 //     customer makes a NEW preview of the scrapbook ("Make a new preview for copies"), checks and approves it, and the
 //     copies are printed from it. If the scrapbook's pages are no longer kept, a plain explanation instead.
-import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=1bbc0b0a2e';
-import { rpc, authed, ApiError } from './api.js?v=1bbc0b0a2e';
-import { state, isDesktop } from './app.js?v=1bbc0b0a2e';
-import { isGift } from './formats.js?v=1bbc0b0a2e';
+import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=9865772750';
+import { rpc, authed, ApiError } from './api.js?v=9865772750';
+import { state, isDesktop } from './app.js?v=9865772750';
+import { isGift } from './formats.js?v=9865772750';
 
 const STATES = 'AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const STATUS = { approved: 'Waiting for payment', queued: 'Ordered: preparing print files', generating: 'Ordered: preparing print files', print_ready: 'Sent to the printer',
@@ -23,6 +23,9 @@ const STATUS = { approved: 'Waiting for payment', queued: 'Ordered: preparing pr
 const ADDR_KEY = 'dc-studio-ship-to';
 const field = (id, label, attrs = {}) => [h('label', { for: id }, label), h('input', { id, ...attrs })];
 
+/** Tells this browser's other Studio tabs that the email was just confirmed (Section 6: a tab waiting on the email step
+ *  moves on at once; it also checks the server every few seconds, for another browser). No personal data: a time. */
+const verifiedSignal = () => { try { localStorage.setItem('dc-studio-verified', String(Date.now())); } catch (e) { /* storage off */ } };
 /** Email confirmation (a 6-digit code by email). Calls done() once confirmed. */
 export function verifyEmailBox(done, { intro } = {}) {
   const err = h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'verify-error' } });
@@ -36,7 +39,7 @@ export function verifyEmailBox(done, { intro } = {}) {
   const ok = btn('Confirm', null, { kind: 'primary', testid: 'verify-submit' }); ok.type = 'submit';
   return h('form', { class: 'sc-note', dataset: { testid: 'verify-email' }, onsubmit: async (e) => {
     e.preventDefault(); err.textContent = ''; ok.disabled = true;
-    try { const r = await rpc('dc_account_email_code_verify', { p_code: code.value }); if (r.ok) { toast('Your email address is confirmed.'); done(); } else err.textContent = r.error; }
+    try { const r = await rpc('dc_account_email_code_verify', { p_code: code.value }); if (r.ok) { verifiedSignal(); toast('Your email address is confirmed.'); done(); } else err.textContent = r.error; }
     catch (e2) { err.textContent = e2.message; } finally { ok.disabled = false; }
   } }, icon('lock'), h('div', {}, h('strong', {}, 'Confirm your email address'),
     h('p', {}, intro || 'We’ll email you a 6-digit code to confirm this is your email address.'), send, info,

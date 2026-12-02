@@ -5,7 +5,11 @@
  * GIFT-XXXX-XXXX code until it expires; it is funded by the administrator's audited waiver: no invoice, no payment, no
  * revenue. Every call goes to dc_admin_comp_gift_issue / dc_admin_comp_gifts / dc_admin_comp_gift_revoke, which refuse
  * everyone who isn't an administrator ("This area is for DayCasion administrators."); this page then shows only that
- * refusal. Only these functions return the code, so it can be copied again later. No browser dialogs are used. */
+ * refusal. Only these functions return the code, so it can be copied again later. No browser dialogs are used.
+ * RPI production gate (Dec 2026): every gift book is HELD until the administrator decides (dc_admin_rpi_printing):
+ * "Authorize real printing" (step 1: a note; the worker fetches RPI's PRODUCTION price; step 2: type the last 4
+ * characters of the gift code and PRINT), "Send to the RPI sandbox (test)", or "Cancel authorization". The status,
+ * the price, the proof, RPI's order and the tracking are shown on the gift's page; waiting books are listed first. */
 (function () {
   'use strict';
   if (window.DC_FRAMED) return;
@@ -21,7 +25,13 @@
     sponsorship_inactive: 'Funding inactive', joined: 'Redeemed (recipient registered)', scrapbook_started: 'Scrapbook started', sponsored_redeemed: 'Gift book ordered',
     reminder_queued: 'Reminder email queued', gift_redemption_forfeited: 'Expired (book not ordered in time)', attendee_removed: 'Recipient access removed',
     gift_reinstated: 'Gift reinstated (verified DayCasion error)', order_cancelled: 'Order cancelled before printing', cleaned_up: 'Scrapbook removed after the deadline',
-    retained_subscriber: 'Kept (subscriber)', order_released: 'Held book released to printing', staff_alerted: 'DayCasion support alerted' };
+    retained_subscriber: 'Kept (subscriber)', order_released: 'Held book released to printing', staff_alerted: 'DayCasion support alerted',
+    rpi_production_requested: 'Real printing requested', rpi_production_price_refresh: 'New RPI price requested', rpi_production_estimated: 'RPI production price received',
+    rpi_production_refused_cost: 'Real printing refused: RPI price over the limit', rpi_production_authorized: 'Real printing authorized',
+    rpi_production_authorization_cancelled: 'Real printing authorization cancelled', rpi_production_authorization_expired: 'Real printing authorization expired',
+    rpi_sandbox_released: 'Sent to the RPI sandbox (test)', rpi_production_submitting: 'Being sent to RPI (production)', rpi_production_submitted: 'Accepted by RPI (production)',
+    rpi_production_submission_failed: 'Sending to RPI (production) failed', rpi_production_reconciled_found: 'Checked with RPI: it has the order',
+    rpi_production_reconciled_not_found: 'Checked with RPI: it has no such order', rpi_production_released_again: 'Released to send once more' };
   const MESSAGE = 'You\'ve received a ScrapCasion gift! Create your own personalized hardcover scrapbook, with complimentary printing and standard shipping included.';
   const el = (...a) => X.el(...a);
   const usd = (n) => (n == null || n === '' || Number.isNaN(Number(n)) ? null : `$${Number(n).toFixed(2)}`);
@@ -85,14 +95,14 @@
   }
 
   // ------------------------------------------------------------ an in-page dialog with a required note
-  function ask({ title, text = [], noteLabel, ok, run, missing }) {
+  function ask({ title, text = [], noteLabel, ok, run, missing, cancelText = 'Keep the code' }) {
     return new Promise((resolve) => {
       let finished = false;
       const dlg = el('dialog', { class: 'dlg staff gmodal', 'aria-labelledby': 'cg-h', 'data-testid': 'cg-modal', closedby: 'none' });
       const note = el('textarea', { rows: 3, maxlength: 500, id: 'cg-mnote', 'data-testid': 'cg-modal-note' });
       const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'cg-modal-error' });
       const okBtn = el('button', { type: 'submit', class: 'btn danger', text: ok, 'data-testid': 'cg-modal-ok' });
-      const cancelBtn = el('button', { type: 'button', class: 'btn secondary', text: 'Keep the code', 'data-testid': 'cg-modal-cancel', onclick: () => done(null) });
+      const cancelBtn = el('button', { type: 'button', class: 'btn secondary', text: cancelText, 'data-testid': 'cg-modal-cancel', onclick: () => done(null) });
       const done = (v) => { finished = true; dlg.close(); dlg.remove(); resolve(v); };
       const form = el('form', { class: 'inner gform', novalidate: true, onsubmit: async (e) => {
         e.preventDefault(); err.textContent = '';
@@ -128,10 +138,11 @@
     const f = { limit: 500 };
     if (state.status) f.status = state.status;
     if (state.q.trim()) f.q = state.q.trim();
-    const r = await X.rpc('dc_admin_comp_gifts', { p_filter: f });
+    const [r, pr] = await Promise.all([X.rpc('dc_admin_comp_gifts', { p_filter: f }), X.rpc('dc_admin_rpi_printing', { p_order: null })]);
     if (my !== seq) return;
     if (denied(r)) return refusal(DENIED);
     if (!r.ok) return problem('We couldn\'t load the gifts', X.plainErr(r, 'Please try again.'));
+    const printing = pr && pr.ok ? pr.data : null;
     const d = r.data, c = d.counts || {}, message = d.recipient_message || MESSAGE;
     // issue a gift
     const ref = el('input', { type: 'text', id: 'cg-ref', maxlength: 120, 'data-testid': 'cg-ref', autocomplete: 'off' });
@@ -179,8 +190,8 @@
     const content = [
       el('section', { class: 'card', 'data-testid': 'cg-page' }, el('h1', { text: 'Complimentary Gifts' }),
         el('p', { class: 'muted', text: `Administrator only. Each gift is one personalized ScrapCasion hardcover (up to 50 pages, printing and standard shipping included), redeemable once with its code within ${d.code_valid_months || 12} months. It is funded by your waiver: no invoice, no payment and no revenue. Extra copies are paid by the recipient as usual.` }),
-        el('p', { class: `small ${d.live_printing ? 'err' : ''}`, 'data-testid': 'cg-printing', text: d.live_printing ? 'Printing: LIVE (complimentary.live_printing is on): gift books are printed and shipped.'
-          : 'Printing: RPI sandbox (complimentary.live_printing is off): gift books are validated by the printer but not printed or shipped.' }),
+        el('p', { class: 'small', 'data-testid': 'cg-printing', text: programText(printing) }),
+        waitingPanel(printing),
         el('h2', { text: 'Issue a gift' }), form, issued),
       el('section', { class: 'card', 'data-testid': 'cg-list' }, el('h2', { text: 'Gifts' }),
         el('div', { class: 'cg-counts', 'data-testid': 'cg-counts' }, count('total', 'issued in all'), count('issued', 'not redeemed'), count('redeemed', 'redeemed'),
@@ -205,15 +216,145 @@
       el('p', {}, el('a', { href: `#/staff/gifts/${g.gift_id}`, 'data-testid': 'cg-new-open', text: 'Open this gift' }))));
   }
 
+  // ------------------------------------------------------------ printing decisions (RPI production gate)
+  const money = (c) => (c == null ? '—' : `$${(Number(c) / 100).toFixed(2)}`);
+  const ACTIVE = ['requested', 'estimated', 'authorized', 'submitting', 'consumed', 'failed'];
+  const ENDED = { cost_over_cap: 'RPI\'s price was over the limit', cost_over_cap_at_submit: 'RPI\'s price was over the limit when sending', approval_expired: 'the approval expired (72 hours)',
+    request_expired: 'the request expired', account_deleted: 'the recipient deleted their account', order_cancelled: 'the order was cancelled', order_refunded: 'the order was refunded' };
+  function programText(pg) {
+    if (!pg) return 'Printing: every gift book waits for your decision before anything is sent to a printer.';
+    const p = pg.program || {};
+    return `Printing: every gift book waits for your decision before anything is sent to a printer. Real printing (RPI production) is ${p.enabled ? 'ON' : 'OFF (master switch)'}; `
+      + `each book is limited to ${money(p.max_order_cents)} (printing, shipping and tax) and an approval is valid ${p.authorization_ttl_hours || 72} hours.`;
+  }
+  /** One line saying where a gift book stands. */
+  function printState(it) {
+    const a = it.authorization, st = a && ACTIVE.includes(a.status) ? a.status : null;
+    if (st === 'consumed') return { key: 'printed', text: `Printed for real: accepted by RPI (production) as order ${a.vendor_order_id}${a.consumed_at ? ` on ${when(a.consumed_at)}` : ''}.` };
+    if (st === 'submitting') return { key: 'sending', text: 'Being sent to RPI (production) right now.' };
+    if (st === 'failed') return { key: 'failed', text: `Sending to RPI (production) failed${a.failure ? ` (${a.failure})` : ''}. ` + (a.reconcile_result === 'not_found' && (!a.submit_attempted_at || a.reconciled_at >= a.submit_attempted_at)
+      ? 'RPI confirmed it doesn\'t have this order: it can be released once more from Physical book orders.' : 'It is being checked with RPI (production) first; nothing is sent again until then.') };
+    if (st === 'authorized') return { key: 'authorized', text: `Authorized for real printing by ${a.confirmed_by || 'an administrator'} on ${when(a.confirmed_at)} (valid until ${when(a.expires_at)}). It is sent to RPI on the next worker run (within about 10 minutes).` };
+    if (st === 'estimated') return { key: 'estimated', text: `RPI's production price: ${money(a.estimate_cents)} (limit ${money(a.cap_cents)}), received ${when(a.estimated_at)}. Confirm to print for real.` };
+    if (st === 'requested') return { key: 'requested', text: `Real printing requested by ${a.requested_by || 'an administrator'}. Waiting for RPI's production price (the worker asks within about 10 minutes); reload this page to continue.` };
+    if (it.hold) return { key: 'held', text: `Waiting for your printing decision${it.held_since ? ` since ${when(it.held_since)}` : ''}. Nothing has been sent to any printer.`
+      + (a && !ACTIVE.includes(a.status) ? ` The last authorization ended: ${ENDED[a.end_reason] || a.end_reason || a.status}.` : '') };
+    if (it.environment === 'sandbox') return { key: 'sandbox', text: `Sent to the RPI sandbox (a test: checked by RPI, never printed or shipped)${it.vendor_order_id ? `: order ${it.vendor_order_id}` : ''}.` };
+    return { key: it.status, text: ORDER[it.status] || it.status };
+  }
+  function waitingPanel(pg) {
+    const items = (pg && pg.items) || [];
+    const open = items.filter((it) => it.hold || (it.authorization && ['requested', 'estimated', 'authorized', 'submitting', 'failed'].includes(it.authorization.status)));
+    if (!open.length) return el('p', { class: 'small muted', 'data-testid': 'cg-held-none', text: 'No gift book is waiting for a printing decision.' });
+    return el('div', { class: 'cg-held', 'data-testid': 'cg-held' }, el('h2', { text: 'Gift books waiting for your printing decision' }),
+      el('ul', {}, open.map((it) => el('li', { 'data-testid': 'cg-held-row', 'data-order': it.order_id },
+        el('code', { class: 'cg-code-sm', text: it.code || '' }), ` · ${it.recipient || (it.account_deleted ? '(account deleted)' : '')} · ${it.pages} pages · `,
+        el('span', { 'data-testid': 'cg-held-state', text: printState(it).text }), ' ',
+        it.gift_id ? el('a', { href: `#/staff/gifts/${it.gift_id}`, 'data-testid': 'cg-held-open', text: 'Decide' }) : null))));
+  }
+  /** Step 2: the administrator types the last 4 characters of the gift code and PRINT. */
+  function confirmPrint(it) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const dlg = el('dialog', { class: 'dlg staff gmodal', 'aria-labelledby': 'cg-ph', 'data-testid': 'cg-print-modal', closedby: 'none' });
+      const last4 = el('input', { type: 'text', id: 'cg-p4', maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'data-testid': 'cg-print-last4' });
+      const word = el('input', { type: 'text', id: 'cg-pw', maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'data-testid': 'cg-print-word' });
+      const err = el('p', { class: 'err', role: 'alert', 'data-testid': 'cg-print-error' });
+      const okBtn = el('button', { type: 'submit', class: 'btn danger', text: 'Print for real', 'data-testid': 'cg-print-ok' });
+      const cancelBtn = el('button', { type: 'button', class: 'btn secondary', text: 'Don\'t print', 'data-testid': 'cg-print-cancel-dialog', onclick: () => done(null) });
+      const done = (v) => { finished = true; dlg.close(); dlg.remove(); resolve(v); };
+      const a = it.authorization || {};
+      const form = el('form', { class: 'inner gform', novalidate: true, onsubmit: async (e) => {
+        e.preventDefault(); err.textContent = '';
+        if (last4.value.trim().length !== 4 || word.value.trim() !== 'PRINT') { err.textContent = 'Type the last 4 characters of the gift code and the word PRINT exactly.'; return; }
+        okBtn.disabled = true; cancelBtn.disabled = true; okBtn.textContent = 'Working…';
+        const x = await X.rpc('dc_admin_rpi_production_confirm', { p_order: it.order_id, p_code_last4: last4.value.trim().toUpperCase(), p_word: word.value.trim() });
+        okBtn.disabled = false; cancelBtn.disabled = false; okBtn.textContent = 'Print for real';
+        if (!x.ok) { err.textContent = X.plainErr(x, 'That didn\'t work. Please try again.'); return; }
+        done(x.data);
+      } },
+      el('p', { text: `This sends the book to RPI's REAL printer: it is printed and shipped to ${it.ship_to ? `${it.ship_to.city}, ${it.ship_to.state}` : 'the recipient'}, and RPI charges DayCasion's card about ${money(a.estimate_cents)} (limit ${money(a.cap_cents)}). Once RPI accepts it, it can only be cancelled in the RPI dashboard.` }),
+      el('label', { class: 'field', for: 'cg-p4' }, el('span', { class: 'flabel', text: 'The last 4 characters of the gift code' }), last4),
+      el('label', { class: 'field', for: 'cg-pw' }, el('span', { class: 'flabel', text: 'Type PRINT' }), word), err,
+      el('div', { class: 'actions' }, cancelBtn, okBtn));
+      dlg.append(el('div', { class: 'dhead' }, el('h2', { id: 'cg-ph', text: 'Print this gift book for real?' })), form);
+      dlg.addEventListener('cancel', (e) => e.preventDefault());
+      dlg.addEventListener('close', () => { if (!finished && !dlg.dataset.force && dlg.isConnected) dlg.showModal(); });
+      document.body.append(dlg); dlg.showModal(); last4.focus();
+    });
+  }
+  async function printAction(kind, it, giftId) {
+    let res = null;
+    if (kind === 'confirm') res = await confirmPrint(it);
+    else {
+      const cfg = {
+        request: { title: 'Authorize real printing?', ok: 'Ask for RPI\'s price', noteLabel: 'Why this gift book is printed for real (kept in its history)', fn: 'dc_admin_rpi_production_request',
+          missing: 'Enter a note: why this gift book is being printed for real.',
+          text: ['Step 1 of 2. The worker asks RPI for its real (production) price within about 10 minutes. Nothing is printed yet: you confirm in step 2, by typing the last 4 characters of the gift code and PRINT.'] },
+        reprice: { title: 'Ask RPI for a new price?', ok: 'Ask for a new price', noteLabel: 'Note (kept in its history)', fn: 'dc_admin_rpi_production_request', missing: 'Enter a note.',
+          text: ['The current price is replaced; you confirm again once the new price arrives.'] },
+        cancel: { title: 'Cancel this authorization?', ok: 'Cancel the authorization', noteLabel: 'Why (kept in its history)', fn: 'dc_admin_rpi_production_cancel',
+          missing: 'Enter a note: why the authorization is cancelled.', text: ['Nothing has been sent to RPI yet. The book goes back to waiting for your decision.'] },
+        sandbox: { title: 'Send this gift book to the RPI sandbox?', ok: 'Send to the sandbox', noteLabel: 'Why (kept in its history)', fn: 'dc_admin_rpi_sandbox_release',
+          missing: 'Enter a note: why this gift book goes to the RPI sandbox (a test).',
+          text: ['A test: RPI checks the book but never prints or ships it, and the recipient gets nothing. This book can then never be printed for real (a new gift would be needed).'] },
+      }[kind];
+      res = await ask({ title: cfg.title, ok: cfg.ok, noteLabel: cfg.noteLabel, missing: cfg.missing, text: cfg.text, cancelText: 'Go back',
+        run: async (note) => { const x = await X.rpc(cfg.fn, { p_order: it.order_id, p_note: note });
+          return x.ok ? { data: x.data } : { error: X.plainErr(x, 'That didn\'t work. Please try again.') }; } });
+    }
+    if (!res) return;
+    const y = window.scrollY; await detail(giftId, true); window.scrollTo(0, y);
+    document.querySelector(`[data-testid=cg-print][data-order="${it.order_id}"] [data-testid=cg-print-status]`)?.focus({ preventScroll: true });
+  }
+  async function openProof(path, status) {
+    status.textContent = 'Opening…';
+    try { const urls = await X.signUrls([path], 600); const u = urls[path]; if (!u) throw new Error('sign');
+      status.replaceChildren(el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', 'data-testid': 'cg-print-proof-link', text: 'Open the proof (valid 10 minutes)' })); }
+    catch (e) { status.textContent = 'The proof couldn\'t be opened. Please try again.'; }
+  }
+  function printCard(it, giftId) {
+    const a = it.authorization, st = printState(it), active = a && ACTIVE.includes(a.status) ? a.status : null;
+    const row = (k, v, testid) => (v === null || v === undefined || v === '' ? null : [el('dt', { text: k }), el('dd', { 'data-testid': testid || null }, v)]);
+    const proofStatus = el('span', { class: 'small muted', role: 'status' });
+    const dl = el('dl', { class: 'cg-dl' }, ...[
+      row('Book', `${it.kind === 'replacement' ? 'Replacement · ' : ''}${it.pages} pages · ${ORDER[it.status] || it.status}`, 'cg-print-book'),
+      row('Ships to', it.ship_to ? `${it.ship_to.city}, ${it.ship_to.state}` : null),
+      row('Proof', it.proof_pdf_path ? el('span', {}, el('button', { type: 'button', class: 'btn secondary gsmall', text: 'Open the proof (PDF)', 'data-testid': 'cg-print-proof',
+        onclick: () => openProof(it.proof_pdf_path, proofStatus) }), ' ', proofStatus) : null),
+      row('RPI price (production)', a && a.estimate_cents != null ? `${money(a.estimate_cents)} (limit ${money(a.cap_cents)})` : null, 'cg-print-price'),
+      row('Printer', it.environment === 'production' ? 'RPI production (real printing)' : 'RPI sandbox (test)', 'cg-print-env'),
+      row('RPI order', it.vendor_order_id, 'cg-print-vendor'),
+      row('Tracking', it.tracking && (it.tracking.number || it.tracking.url) ? (it.tracking.url ? el('a', { href: it.tracking.url, target: '_blank', rel: 'noopener noreferrer', text: it.tracking.number || 'Track the parcel' }) : it.tracking.number) : null, 'cg-print-tracking'),
+      row('Worker', a && a.worker_note && ['requested', 'authorized'].includes(a.status) ? a.worker_note : null, 'cg-print-note'),
+    ].flat().filter(Boolean));
+    const freeToDecide = it.hold && it.environment === 'sandbox' && !active;
+    const btn = (kind, label, cls, testid) => el('button', { type: 'button', class: `btn ${cls}`, text: label, 'data-testid': testid, onclick: () => printAction(kind, it, giftId) });
+    const buttons = [
+      freeToDecide && !it.blocked ? btn('request', 'Authorize real printing', '', 'cg-print-request') : null,
+      active === 'estimated' ? btn('confirm', 'Confirm real printing', 'danger', 'cg-print-confirm') : null,
+      active === 'estimated' ? btn('reprice', 'Ask for a new price', 'secondary', 'cg-print-reprice') : null,
+      ['requested', 'estimated', 'authorized'].includes(active) ? btn('cancel', 'Cancel authorization', 'secondary', 'cg-print-cancel') : null,
+      freeToDecide ? btn('sandbox', 'Send to the RPI sandbox (test)', 'secondary', 'cg-print-sandbox') : null,
+    ].filter(Boolean);
+    const history = (it.history || []).length ? el('ul', { class: 'cg-history', 'data-testid': 'cg-print-history' }, it.history.map((e) => el('li', { 'data-action': e.action },
+      el('span', { class: 'small muted', text: when(e.at) }), ' ', el('span', { text: `${ACTION[e.action] || e.action}${e.by ? ` (${e.by})` : e.actor !== 'admin' ? ' (automatic)' : ''}${e.details?.note ? `: ${e.details.note}` : ''}` })))) : null;
+    return el('div', { class: 'cg-print', 'data-testid': 'cg-print', 'data-order': it.order_id, 'data-state': st.key },
+      el('p', { tabindex: '-1', class: st.key === 'failed' ? 'err' : '', 'data-testid': 'cg-print-status', text: st.text }), dl,
+      freeToDecide && it.blocked ? el('p', { class: 'small', 'data-testid': 'cg-print-blocked', text: `Real printing isn't possible for this book: ${it.blocked}` }) : null,
+      buttons.length ? el('div', { class: 'actions' }, ...buttons) : null, history);
+  }
+
   // ------------------------------------------------------------ one gift
   async function detail(id, keep) {
     const my = seq;
     if (!keep) loading();
-    const r = await X.rpc('dc_admin_comp_gifts', { p_filter: { gift_id: id } });
+    const [r, pr] = await Promise.all([X.rpc('dc_admin_comp_gifts', { p_filter: { gift_id: id } }), X.rpc('dc_admin_rpi_printing', { p_order: null })]);
     if (my !== seq) return;
     if (denied(r)) return refusal(DENIED);
     if (!r.ok) return problem('We couldn\'t load this gift', X.plainErr(r, 'Please try again.'));
     const g = (r.data.items || [])[0];
+    const printing = pr && pr.ok ? pr.data : null, mine = ((printing && printing.items) || []).filter((it) => it.gift_id === id);
     if (!g) return problem('This gift isn\'t available', 'It may have been removed, or the link is wrong.');
     const tz = g.program?.time_zone, o = g.order, red = g.redemption;
     const row = (k, v, testid) => (v === null || v === undefined || v === '' ? null : [el('dt', { text: k }), el('dd', { 'data-testid': testid || null }, v)]);
@@ -261,6 +402,8 @@
         canRevoke ? el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn danger', text: 'Revoke this code', 'data-testid': 'cg-revoke', onclick: () => revoke(g) })) : null,
         !canRevoke && !g.revoked_at ? el('p', { class: 'small muted', 'data-testid': 'cg-no-revoke', text: 'This gift has been redeemed, so its code can\'t be revoked. To end the recipient\'s access, use “Remove access” on the gift\'s program page.' }) : null,
         red ? el('p', { class: 'small' }, el('a', { href: `#/staff/gatherings/${g.gathering_id}`, 'data-testid': 'cg-program-link', text: 'Recipient access (remove or reinstate)' })) : null),
+      el('section', { class: 'card', 'data-testid': 'cg-d-printing' }, el('h2', { text: 'Printing' }), el('p', { class: 'small muted', text: programText(printing) }),
+        mine.length ? mine.map((it) => printCard(it, g.gift_id)) : el('p', { class: 'muted', 'data-testid': 'cg-print-none', text: printing ? 'The gift book hasn\'t been ordered yet.' : 'The printing state couldn\'t be loaded. Reload the page.' })),
       el('section', { class: 'card' }, el('h2', { text: 'Recipient and scrapbook' }), recipient),
       el('section', { class: 'card' }, el('h2', { text: 'Book and copies' }), book || el('p', { class: 'muted', 'data-testid': 'cg-d-no-order', text: 'The gift book hasn\'t been ordered yet.' }),
         el('h3', { text: 'Extra copies (paid by the recipient)' }), copies, waiver),

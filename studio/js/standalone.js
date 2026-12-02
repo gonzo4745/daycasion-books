@@ -9,9 +9,9 @@
 // the number of photos (photo_limit null: only storage is shown); each scrapbook has 45 days from its creation to be
 // completed and ordered (dc_scrap_home(true) projects: standalone_ends_at; "Complete and order by <date>"); after that
 // (no plan) editing, previews and checkout are refused with the server's message (STANDALONE_ENDED).
-import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=1bbc0b0a2e';
-import { rpc, authed, ApiError } from './api.js?v=1bbc0b0a2e';
-import { addressForm } from './gorder.js?v=1bbc0b0a2e';
+import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=9865772750';
+import { rpc, authed, ApiError } from './api.js?v=9865772750';
+import { addressForm } from './gorder.js?v=9865772750';
 
 const fmtBytes = (b) => (!b ? '0 MB' : b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace(/\.0$/, '')} GB` : `${Math.max(0.1, b / 1048576).toFixed(1).replace(/\.0$/, '')} MB`);
 /** Standalone ScrapCasion is switched on and this account may use it. */
@@ -61,6 +61,28 @@ export function windowNote(project, home, where) {
     : h('p', { class: 'sc-badge', dataset: { testid: `${where}-window` } }, w.text);
 }
 
+// ---- Section 6 Phase 2: create for free, pay when ready to print (hardcover only) -----------------------------------
+/** The printed hardcover's price rule, from the server (dc_scrap_home(true).hardcover: the same config checkout uses). */
+export function priceRule(home) {
+  const hc = home?.hardcover, p = hc?.pricing;
+  if (!p || p.base_cents == null || p.included_pages == null || p.per_page_cents == null) return null;
+  return { base: Number(p.base_cents), included: Number(p.included_pages), perPage: Number(p.per_page_cents),
+    max: p.max_pages != null ? Number(p.max_pages) : null, shipping: hc.shipping_cents != null ? Number(hc.shipping_cents) : null };
+}
+export const priceRuleText = (r) => `Your printed 8 × 10 in hardcover is ${money(r.base)} for up to ${r.included} pages, plus ${money(r.perPage)} for each additional page${r.max ? ` (up to ${r.max} pages)` : ''}${r.shipping != null ? `, and ${money(r.shipping)} standard shipping` : ''}.`;
+/** A preview's price, line by line: included pages, additional pages, shipping, total (tax: none is charged today). */
+export function priceBreakdown(proof, home) {
+  const r = priceRule(home);
+  if (!r || proof.price_cents == null || !proof.page_count) return null;
+  const extra = Math.max(0, proof.page_count - r.included), ship = proof.shipping_cents ?? r.shipping ?? 0;
+  const row = (label, amount, testid) => h('tr', { dataset: { testid } }, h('td', {}, label), h('td', { class: 'sc-num' }, amount));
+  return h('table', { class: 'sc-price', dataset: { testid: 'price-breakdown' } }, h('tbody', {},
+    row(`8 × 10 in hardcover, ${proof.page_count} pages (up to ${r.included} pages included)`, money(r.base), 'price-base'),
+    extra ? row(`${extra} additional page${extra === 1 ? '' : 's'} × ${money(r.perPage)}`, money(extra * r.perPage), 'price-extra') : null,
+    row('Standard shipping', money(ship), 'price-shipping'),
+    row(h('strong', {}, 'Total'), h('strong', {}, money(proof.price_cents + ship)), 'price-total')));
+}
+
 /** The home page's note (null while the switch is off: the page is as before). */
 export function standaloneHomeNote(home) {
   const sa = home?.standalone;
@@ -69,7 +91,9 @@ export function standaloneHomeNote(home) {
     const a = allowanceInfo(home);
     return h('div', { class: 'sc-note', role: 'note', dataset: { testid: 'standalone-note' } }, icon('book'), h('div', {},
       h('strong', {}, 'ScrapCasion without a DayCasion subscription'),
-      h('p', {}, 'Make a scrapbook here with photos you upload, preview it and order the printed hardcover on this website at the regular ScrapCasion price. You don’t need the app.'),
+      h('p', {}, 'Make a scrapbook here with photos you upload, preview it and order the printed hardcover on this website. Creating it is free: you pay only when you order your book. You don’t need the app.'),
+      priceRule(home) ? h('p', { class: 'sc-small', dataset: { testid: 'standalone-price' } }, priceRuleText(priceRule(home))) : null,
+      h('p', { class: 'sc-small', dataset: { testid: 'standalone-one' } }, 'You can work on one scrapbook at a time. Once you’ve ordered its hardcover, you can start another.'),
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-allowance' } }, a.text),
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-window-note' } }, `Each scrapbook has ${keepDays(home)} days from when you create it to be completed and ordered. After that, scrapbooks that weren’t ordered are removed ${Number(sa.cleanup_grace_hours) || 24} hours later (books you ordered aren’t affected). Ordering closes when the ${keepDays(home)} days end: the ${Number(sa.cleanup_grace_hours) || 24} hours after them are only for the removal.`),
       h('p', { class: 'sc-small sc-muted' }, 'If you subscribe in the DayCasion app later with this same email, you keep this account and your scrapbooks.')));
@@ -111,6 +135,8 @@ export function standalonePanel({ proof, orderId, rerender, project = null, home
     box.replaceChildren(...out); return box;
   }
   if (!proof.current) { box.replaceChildren(...out); return box; }
+  const bd = priceBreakdown(proof, home); // Section 6 Phase 2: the price, line by line, before ordering
+  if (bd) out.push(h('h3', {}, 'Your price'), bd);
   if (proof.status === 'proof_ready') {
     const ack = h('input', { type: 'checkbox', id: 'approve-ack', dataset: { testid: 'approve-ack' } });
     const err = h('p', { class: 'sc-error', role: 'alert', dataset: { testid: 'approve-error' } });

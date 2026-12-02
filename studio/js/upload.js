@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=1bbc0b0a2e';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=1bbc0b0a2e';
-import { formatBlock, isGifting, isGift } from './formats.js?v=1bbc0b0a2e';
-import { allowanceInfo, standaloneOn } from './standalone.js?v=1bbc0b0a2e';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=9865772750';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=9865772750';
+import { formatBlock, isGifting, isGift } from './formats.js?v=9865772750';
+import { allowanceInfo, standaloneOn } from './standalone.js?v=9865772750';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */
@@ -294,6 +294,20 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
       phone ? h('a', { class: 'sc-btn primary wide sc-up-big', href: '#/gift', dataset: { testid: 'up-gift-link' } }, 'Redeem Your Gift') : null,
       phone ? h('a', { class: 'sc-btn wide sc-up-big', href: '#/join', dataset: { testid: 'up-join' } }, 'Enter a registration code')
         : h('a', { class: 'sc-btn wide sc-up-big', href: '#/' }, 'Back to my scrapbooks')), eventsBox || '', ended || '', signOutBig || '');
+    return;
+  }
+  // Section 6 (D-1): adding photos needs a confirmed email (Phase 4, the server refuses each photo without it). An
+  // account that hasn't confirmed it yet (e.g. on a phone, which has no other Studio page) does it here with the
+  // 6-digit code (Phase 1's step), then this page opens again.
+  let emailState = null;
+  try { emailState = await rpc('dc_account_email_status'); } catch (e) { if (e.message === 'signed-out') { cleanup(); return; } }
+  if (!alive) return;
+  if (emailState && emailState.verified === false) {
+    const { verifyEmailBox } = await import('./gorder.js?v=9865772750');
+    if (!alive) return;
+    main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-up-card', dataset: { testid: 'up-verify' } }, h('h1', {}, 'Add photos'),
+      h('p', {}, 'Before you add photos, please confirm your email address. You only need to do this once.'),
+      verifyEmailBox(() => { cleanup(); uploadView($app, { signOutNow, phone, note, explain }); })), eventsBox || '', signOutBig || '');
     return;
   }
   target = targets.find((t) => t.gathering && home.regular === false) || targets[0];
