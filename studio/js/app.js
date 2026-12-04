@@ -20,18 +20,18 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered here in the Studio (gorder.js); every other scrapbook keeps the app's
 // approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=27367287a4';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=4c4027aa7d';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, ApiError, TERMS_STATEMENT } from './api.js?v=27367287a4';
-import { intent, onboardRoute, signedUp, flowHash } from './onboard.js?v=27367287a4'; // Section 6 Phase 1: account-first codes
-import { Doc } from './doc.js?v=27367287a4';
-import { renderPage, baseCss } from './scrap/scene.js?v=27367287a4';
-import { pageBox } from './scrap/catalog.js?v=27367287a4';
-import { viewPath } from './assets.js?v=27367287a4';
-import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=27367287a4'; // Account page; Gathering status/explanations
+  updatePassword, ApiError, TERMS_STATEMENT } from './api.js?v=4c4027aa7d';
+import { intent, onboardRoute, signedUp, flowHash } from './onboard.js?v=4c4027aa7d'; // Section 6 Phase 1: account-first codes
+import { Doc } from './doc.js?v=4c4027aa7d';
+import { renderPage, baseCss } from './scrap/scene.js?v=4c4027aa7d';
+import { pageBox } from './scrap/catalog.js?v=4c4027aa7d';
+import { viewPath } from './assets.js?v=4c4027aa7d';
+import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=4c4027aa7d'; // Account page; Gathering status/explanations
 // Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page; standalone
-import { formatBlock, headLine, isGifting, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=27367287a4';
-import { standaloneHomeNote, standaloneOn, standaloneActive, windowNote, standaloneWindow, keepDays } from './standalone.js?v=27367287a4';
+import { formatBlock, headLine, isGifting, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=4c4027aa7d';
+import { standaloneHomeNote, standaloneOn, standaloneActive, windowNote, standaloneWindow, keepDays } from './standalone.js?v=4c4027aa7d';
 
 export const ASSET = (p) => `assets/${p}`;
 /** Assets for pages drawn on screen (canvas, thumbnails): large raster files come as screen copies (assets.js viewPath). */
@@ -86,6 +86,22 @@ function needsComputerView(projectId) {
   watchWidth(draw); draw();
 }
 export async function loadTemplates() { templates ||= fetch(ASSET('templates.json')).then((r) => r.json()); return templates; }
+/** The templates offered for new scrapbooks and in the Layouts panel (retired ones stay in templates.json, unlisted). */
+export const listedTemplates = (list) => list.filter((t) => !t.retired);
+/** A template page for ON-SCREEN previews only: a copy whose empty photo spots point at the template's sample photos
+ *  (studio/img/template-samples). The copy is drawn and dropped; a new scrapbook and an inserted layout always take the
+ *  template's own page data, whose photo spots stay empty. */
+export function previewPage(t, page) {
+  const ph = t.preview?.photos; if (!ph) return page;
+  const c = structuredClone(page);
+  for (const e of c.data?.els || []) if (e.t === 'photo' && !e.src && ph[e.id]) e.src = { k: 'sample', id: e.id };
+  return c;
+}
+/** The media resolver for previewPage copies. */
+export function sampleMedia(t) {
+  const ph = t.preview?.photos || {};
+  return (src) => (src?.k === 'sample' && ph[src.id] ? { url: `img/template-samples/${ph[src.id][0]}.webp`, aspect: ph[src.id][1] } : null);
+}
 
 export function shell(...main) {
   const phone = isPhone(); // phones: no navigation, only Sign out (the Studio is the Add photos screen there)
@@ -146,7 +162,7 @@ export const TERMS_NEEDED = 'Please accept the Terms of Use and Privacy Policy t
  *  Asked once per page; an error or an older server counts as not open (the pre-launch state: no general registration). */
 let availP = null;
 export function studioOpen() {
-  availP ||= import('./api.js?v=27367287a4').then(({ publicRpc }) => publicRpc('dc_scrap_studio_availability'))
+  availP ||= import('./api.js?v=4c4027aa7d').then(({ publicRpc }) => publicRpc('dc_scrap_studio_availability'))
     .then((a) => a?.standalone_open === true, () => { availP = null; return false; });
   return availP;
 }
@@ -288,7 +304,7 @@ let welcomeNext = false;
 const takeWelcome = () => { const w = welcomeNext; welcomeNext = false; return w; };
 function welcomeNow() { welcomeNext = true; if (location.hash !== '#/') location.hash = '#/'; else route(); }
 async function newAccountVerifyView() {
-  const { verifyEmailBox } = await import('./gorder.js?v=27367287a4');
+  const { verifyEmailBox } = await import('./gorder.js?v=4c4027aa7d');
   centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'new-verify' } }, logo(), h('h1', {}, 'Confirm your email'),
     h('p', { class: 'sc-muted' }, 'Your DayCasion account is created. One more step: confirm your email address.'),
     verifyEmailBox(() => welcomeNow(), { intro: 'We’ll email you a 6-digit code. A confirmed email is needed to redeem a gift or a registration code.' }),
@@ -416,7 +432,7 @@ async function homeView() {
   // Section 6 Phase 2: standalone is open to this account but needs a confirmed email first (the server's rule): the
   // 6-digit email code, then the page reloads as a standalone Studio
   if (!home.visible && home.standalone?.needs_email_verification === true) {
-    const { verifyEmailBox } = await import('./gorder.js?v=27367287a4');
+    const { verifyEmailBox } = await import('./gorder.js?v=4c4027aa7d');
     if (moved()) return;
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow', dataset: { testid: 'standalone-verify' } },
       h('h1', {}, 'Confirm your email to start your scrapbook'),
@@ -441,7 +457,7 @@ async function homeView() {
   try { emailState = await rpc('dc_account_email_status'); } catch (e) { if (e.message === 'signed-out') return; }
   if (moved()) return;
   if (emailState && emailState.verified === false) {
-    const { verifyEmailBox } = await import('./gorder.js?v=27367287a4');
+    const { verifyEmailBox } = await import('./gorder.js?v=4c4027aa7d');
     if (moved()) return;
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow', dataset: { testid: 'studio-verify' } },
       h('h1', {}, 'Confirm your email to use ScrapCasion Studio'),
@@ -600,24 +616,56 @@ export function promptText(title, label, value = '') {
 }
 
 /** New scrapbook: name, then blank or a template (every template is fully editable). With a Gathering: the member's
- *  one scrapbook for it. */
+ *  one scrapbook for it. The template picker (presentation only): every cover shown whole at the cover's proportions
+ *  with its preview sample photos, a readable category on each card, a category filter, a strip of the selected
+ *  template's pages, and keyboard use (the cards are a radio group: arrow keys, Home and End move the selection). */
+const COVER_W = 168;
 async function newProject(gathering = null) {
-  const list = await loadTemplates();
+  const list = listedTemplates(await loadTemplates());
   const choice = await dialog((close) => {
     const name = h('input', { type: 'text', maxlength: 80, value: gathering ? gathering.name.slice(0, 80) : 'Our scrapbook', autofocus: true, id: 'new-title', 'aria-label': 'Scrapbook name' });
-    let picked = null;
-    const cards = [{ key: null, label: 'Blank scrapbook', description: 'A cover and one empty page. Add pages as you go.', category: 'Start from scratch' }, ...list].map((t) => {
-      const c = h('button', { type: 'button', class: 'sc-tpl', dataset: { testid: `tpl-${t.key || 'blank'}` }, onclick: () => { picked = t; for (const x of grid.children) x.classList.toggle('on', x === c); } },
-        t.pages ? miniPage(t.pages[0], 150, () => null) : h('div', { class: 'sc-mini sc-blank', style: { width: '150px', height: '186px' } }, icon('plus', 30)),
-        h('strong', {}, t.label), h('span', { class: 'sc-muted' }, t.category));
+    let picked = null, filter = '';
+    const coverH = Math.round(COVER_W * pageBox('cover').trimH / pageBox('cover').trimW);
+    const all = [{ key: null, label: 'Blank scrapbook', description: 'A cover and one empty page. Add pages as you go.', category: 'Start from scratch' }, ...list];
+    const detail = h('div', { class: 'sc-tpl-detail', 'aria-live': 'polite', dataset: { testid: 'tpl-detail' } });
+    const select = (t, c, focus = false) => {
+      picked = t;
+      for (const x of cards) { const on = x === c; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); x.tabIndex = on ? 0 : -1; }
+      if (focus) { c.focus(); c.scrollIntoView({ block: 'nearest' }); }
+      detail.replaceChildren(...[h('div', { class: 'sc-tpl-detail-text' }, h('strong', {}, t.label), h('span', { class: 'sc-tpl-cat' }, t.category),
+        h('p', { class: 'sc-small' }, t.pages ? `${t.description} Cover and ${t.pages.length - 1} pages.` : t.description)),
+      t.pages ? h('div', { class: 'sc-tpl-strip', 'aria-hidden': 'true' }, t.pages.slice(1).map((p, i) => miniPage(previewPage(t, p), 52, sampleMedia(t), i + 1))) : null].filter(Boolean));
+    };
+    const cards = all.map((t) => {
+      const c = h('button', { type: 'button', role: 'radio', class: 'sc-tpl', 'aria-checked': 'false', tabindex: -1, dataset: { testid: `tpl-${t.key || 'blank'}`, cat: t.category },
+        'aria-label': `${t.label}, ${t.category}`, onclick: () => select(t, c), ondblclick: () => { select(t, c); form.requestSubmit(); } },
+        h('span', { class: 'sc-tpl-cover', style: { width: `${COVER_W}px`, height: `${coverH}px` } },
+          t.pages ? miniPage(previewPage(t, t.pages[0]), COVER_W, sampleMedia(t), 0) : h('div', { class: 'sc-mini sc-blank', style: { width: `${COVER_W}px`, height: `${coverH}px` } }, icon('plus', 30))),
+        h('strong', {}, t.label), h('span', { class: 'sc-tpl-cat' }, t.category));
       return c;
     });
-    const grid = h('div', { class: 'sc-tpls' }, cards);
-    cards[0].click();
-    return h('form', { class: 'sc-dlg', onsubmit: (e) => { e.preventDefault(); if (name.value.trim()) close({ title: name.value.trim(), t: picked }); } },
-      h('h2', {}, gathering ? (isGift(gathering) ? 'Your gift scrapbook' : `Your ${gathering.name} scrapbook`) : 'New scrapbook'), h('label', { for: 'new-title' }, 'Name'), name, h('p', { class: 'sc-label' }, 'Start from'), grid,
-      h('p', { class: 'sc-small sc-muted' }, 'Templates are just a starting point: replace the photos, change the backgrounds and text, and move or delete anything.'),
+    const grid = h('div', { class: 'sc-tpls', role: 'radiogroup', 'aria-labelledby': 'tpl-start-label' }, cards);
+    // arrow keys move through the visible cards (rows follow the grid's columns), Home / End to the first / last
+    grid.addEventListener('keydown', (e) => {
+      const vis = cards.filter((x) => !x.hidden), i = vis.indexOf(document.activeElement); if (i < 0) return;
+      const cols = Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + cols, ArrowUp: i - cols, Home: 0, End: vis.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault(); const c = vis[Math.max(0, Math.min(vis.length - 1, to))]; select(all[cards.indexOf(c)], c, true);
+    });
+    const cats = [...new Set(list.map((t) => t.category))];
+    const chips = h('div', { class: 'sc-chips sc-tpl-filter', role: 'group', 'aria-label': 'Show templates for', dataset: { testid: 'tpl-filter' } });
+    const drawChips = () => chips.replaceChildren(...['', ...cats].map((c) => h('button', { type: 'button', class: `sc-chip${filter === c ? ' on' : ''}`, 'aria-pressed': filter === c ? 'true' : 'false',
+      onclick: () => { filter = c; for (const x of cards) x.hidden = !!c && x.dataset.cat !== c && x.dataset.cat !== 'Start from scratch'; drawChips(); grid.scrollTop = 0; } }, c || 'All')));
+    drawChips();
+    select(all[0], cards[0]);
+    const form = h('form', { class: 'sc-dlg sc-tpl-dlg', onsubmit: (e) => { e.preventDefault(); if (name.value.trim()) close({ title: name.value.trim(), t: picked }); } },
+      h('div', { class: 'sc-tpl-top' }, h('h2', {}, gathering ? (isGift(gathering) ? 'Your gift scrapbook' : `Your ${gathering.name} scrapbook`) : 'New scrapbook'),
+        h('label', { for: 'new-title' }, 'Name'), name),
+      h('div', { class: 'sc-tpl-head' }, h('p', { class: 'sc-label', id: 'tpl-start-label' }, 'Start from'), chips), grid, detail,
+      h('p', { class: 'sc-small sc-muted' }, 'Templates are a starting point: add your photos and change or move anything. Sample photos are shown in the preview only; your scrapbook starts with empty photo spots.'),
       h('div', { class: 'sc-dlg-actions' }, btn('Cancel', () => close(null)), Object.assign(btn('Create scrapbook', null, { kind: 'primary', testid: 'create' }), { type: 'submit' })));
+    return form;
   }, { label: 'New scrapbook', wide: true });
   if (!choice) return;
   try {
@@ -676,7 +724,7 @@ async function phoneView() {
   const at = location.hash, hit = PHONE_ELSEWHERE.find(([re]) => re.test(at));
   const note = hit ? `${hit[1]} available on a computer: on a desktop or laptop, go to DayCasion.com and choose ScrapCasion Studio. On this phone you can add photos.` : '';
   if (at !== '#/upload') { history.replaceState(null, '', location.pathname + location.search + '#/upload'); current = location.hash; }
-  const { uploadView } = await import('./upload.js?v=27367287a4');
+  const { uploadView } = await import('./upload.js?v=4c4027aa7d');
   return uploadView($app, { signOutNow, phone: true, note, explain: endedGatherings, welcome: takeWelcome() });
 }
 
@@ -713,12 +761,12 @@ export async function route() {
   }
   if (isPhone()) return phoneView(); // phones: only Add photos (any other address says where it is)
   if (location.hash === '#/account') return accountView($app); // Account: who you are, plan, Gatherings, delete (phones and computers)
-  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=27367287a4'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
+  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=4c4027aa7d'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=27367287a4'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=4c4027aa7d'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) return needsComputerView(m[1]); // explained (never a silent redirect); opens once the window qualifies
-    const { editorView } = await import('./editor.js?v=27367287a4'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=4c4027aa7d'); return editorView(m[1], $app);
   }
   return homeView();
 }

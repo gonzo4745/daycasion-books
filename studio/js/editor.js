@@ -1,16 +1,16 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=27367287a4';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=27367287a4';
-import { Doc } from './doc.js?v=27367287a4';
-import { ASSET, VIEW_ASSET, loadTemplates, miniPage, promptText, state } from './app.js?v=27367287a4';
-import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=27367287a4';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=27367287a4';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=27367287a4';
-import { libraryPanel } from './library.js?v=27367287a4';
-import { lapsedRetained } from './account.js?v=27367287a4';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=27367287a4';
-import { standaloneWindow } from './standalone.js?v=27367287a4';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=4c4027aa7d';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=4c4027aa7d';
+import { Doc } from './doc.js?v=4c4027aa7d';
+import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=4c4027aa7d';
+import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=4c4027aa7d';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=4c4027aa7d';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=4c4027aa7d';
+import { libraryPanel } from './library.js?v=4c4027aa7d';
+import { lapsedRetained } from './account.js?v=4c4027aa7d';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=4c4027aa7d';
+import { standaloneWindow } from './standalone.js?v=4c4027aa7d';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -622,12 +622,14 @@ export async function editorView(projectId, $app) {
   function layoutPanel() {
     const cover = page().kind === 'cover';
     return h('div', { class: 'sc-pane' }, h('p', { class: 'sc-muted sc-small' }, cover ? 'Pick a cover design to replace this cover’s design.' : 'Pick a page design to add it after this page. Everything on it can be changed.'),
-      templates.map((t) => h('div', {}, h('h3', {}, t.label), h('div', { class: 'sc-layouts' }, t.pages.filter((p) => (p.kind === 'cover') === cover).map((p, i) =>
+      // the listed templates (retired ones aren't offered); thumbnails show the template's preview photos, the design added
+      // to the scrapbook is the template's own page data (empty photo spots)
+      listedTemplates(templates).map((t) => h('div', {}, h('h3', {}, t.label), h('div', { class: 'sc-layouts' }, t.pages.filter((p) => (p.kind === 'cover') === cover).map((p, i) =>
         h('button', { type: 'button', class: 'sc-layout', title: `${t.label} ${cover ? 'cover' : `layout ${i + 1}`}`, dataset: { testid: `layout-${t.key}-${i}` }, onclick: async () => {
           const data = structuredClone(p.data); for (const e of data.els) e.id = shortId();
           if (cover) { if ((page().data.els || []).length && !(await confirmDialog('Replace the cover design?', 'The cover’s current design will be replaced. You can undo this.', 'Replace cover'))) return;
             edit(() => { page().data = data; }); renderAll(); } else addPage(data);
-        } }, miniPage(p, 92, () => null, 1)))))));
+        } }, miniPage(previewPage(t, p), 92, sampleMedia(t), 1)))))));
   }
   function slider(label, v, min, max, step, on) {
     const out = h('output', {}, String(r2(v)));

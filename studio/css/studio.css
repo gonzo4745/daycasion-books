@@ -323,3 +323,21 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 
 /* Section 6 Phase 2: the standalone price, line by line */
 .sc-price{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:.95rem}.sc-price td{padding:5px 0;border-bottom:1px solid var(--line)}.sc-price .sc-num{text-align:right;white-space:nowrap;padding-left:12px}.sc-price tr:last-child td{border-bottom:0}
+/* Template picker (v2 templates): whole covers at the cover's proportions, readable categories, a filter, the selected
+   template's pages, a taller list on computers (>= 1024 px wide) */
+.sc-dialog.wide:has(.sc-tpl-dlg){max-width:min(1180px,96vw);width:min(1180px,96vw)}
+.sc-tpl-top{display:grid;grid-template-columns:auto auto minmax(220px,420px);align-items:center;gap:8px 16px}.sc-tpl-top h2{margin:0 18px 0 0}.sc-tpl-top label{font-weight:600}
+.sc-tpl-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 0 8px}.sc-tpl-head .sc-label{margin:0}
+.sc-tpl-filter{display:flex;flex-wrap:wrap;gap:6px}
+.sc-tpl-dlg .sc-tpls{grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:14px;max-height:max(300px,calc(100vh - 360px));padding:6px;align-items:start}
+.sc-tpl-dlg .sc-dlg-actions{margin-top:12px}.sc-tpl-dlg.sc-dlg{padding:20px 24px}.sc-tpl-dlg .sc-tpl{gap:8px;padding:12px 10px;background:#F4EFE7;border:2px solid transparent}
+.sc-tpl-dlg .sc-tpl:hover{border-color:#D8CDBD}.sc-tpl-dlg .sc-tpl.on{border-color:var(--coral);background:#FFF;box-shadow:0 0 0 3px var(--coral-soft)}
+.sc-tpl-dlg .sc-tpl[hidden]{display:none}
+.sc-tpl-cover{display:block;position:relative;flex:none;box-shadow:0 3px 10px rgba(10,22,64,.22);border-radius:2px;overflow:hidden;background:#fff}
+.sc-tpl-dlg .sc-tpl strong{font-size:14px;color:var(--navy);line-height:1.25}
+.sc-tpl-cat{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.02em;color:#4A4E5E;background:#E9E3D8;border-radius:999px;padding:2px 10px}
+.sc-tpl.on .sc-tpl-cat{background:var(--coral-soft);color:#7A2336}
+.sc-tpl-detail{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--cream);min-height:84px}
+.sc-tpl-detail-text{min-width:0;max-width:430px}.sc-tpl-detail-text strong{color:var(--navy);margin-right:8px}.sc-tpl-detail-text p{margin:6px 0 0;color:#3F4354}
+.sc-tpl-strip{display:flex;gap:6px;flex:none}.sc-tpl-strip .sc-mini{box-shadow:0 1px 4px rgba(0,0,0,.25)}
+@media (max-width:1100px){.sc-tpl-strip .sc-mini:nth-child(n+5){display:none}}
