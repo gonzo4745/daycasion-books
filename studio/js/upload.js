@@ -13,10 +13,10 @@
 // ready or failed). Two uploads at a time; connection problems are retried automatically (3 times, with backoff) and
 // uploads waiting for the connection continue by themselves when it's back ('online'). Leaving the page while photos
 // are still uploading is warned about (beforeunload; in the Studio, a dialog).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=164c9164fd';
-import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=164c9164fd';
-import { formatBlock, isGifting, isGift } from './formats.js?v=164c9164fd';
-import { allowanceInfo, standaloneOn } from './standalone.js?v=164c9164fd';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=70e9cddf0e';
+import { API, rpc, loadSession, onSignOut, currentEmail, upload as storageUpload, signed, ApiError } from './api.js?v=70e9cddf0e';
+import { formatBlock, isGifting, isGift } from './formats.js?v=70e9cddf0e';
+import { allowanceInfo, standaloneOn } from './standalone.js?v=70e9cddf0e';
 
 const CFG = window.DC_BOOKS_CONFIG;
 /** What the Studio accepts (the original is kept in this format). */
@@ -303,7 +303,7 @@ export async function uploadView($app, { signOutNow, phone = false, note = '', e
   try { emailState = await rpc('dc_account_email_status'); } catch (e) { if (e.message === 'signed-out') { cleanup(); return; } }
   if (!alive) return;
   if (emailState && emailState.verified === false) {
-    const { verifyEmailBox } = await import('./gorder.js?v=164c9164fd');
+    const { verifyEmailBox } = await import('./gorder.js?v=70e9cddf0e');
     if (!alive) return;
     main.replaceChildren(noteBox || '', h('section', { class: 'sc-card sc-up-card', dataset: { testid: 'up-verify' } }, h('h1', {}, 'Add photos'),
       h('p', {}, 'Before you add photos, please confirm your email address. You only need to do this once.'),

@@ -20,10 +20,10 @@
 // #/join/<code> is still accepted, but the router (app.js) moves the code into the intent and rewrites that same
 // history entry to #/gift or #/join at once (history.replaceState); every later address of the flow is #/gift[/...] or
 // #/join[/...] without the code, and resuming always reads the stored intent, never the address.
-import { h, btn, toast } from './ui.js?v=164c9164fd';
-import { loadSession, rpc, ApiError } from './api.js?v=164c9164fd';
-import { centered, logo, signOutNow, registerView, signInView, route, isPhone, recordTerms, termsCheck, TERMS_NEEDED, needsTerms, GIFT_INVALID, GIFT_REVOKED, openWorkspace, routeNow } from './app.js?v=164c9164fd';
-import { attendanceChoice, ATTEND_NEEDED, isGift, giftMessage, zoneName, dayText, occasionText, FORMAT_LABEL } from './formats.js?v=164c9164fd';
+import { h, btn, toast } from './ui.js?v=70e9cddf0e';
+import { loadSession, rpc, ApiError } from './api.js?v=70e9cddf0e';
+import { centered, logo, signOutNow, registerView, signInView, route, isPhone, recordTerms, termsCheck, TERMS_NEEDED, needsTerms, GIFT_INVALID, GIFT_REVOKED, openWorkspace, routeNow } from './app.js?v=70e9cddf0e';
+import { attendanceChoice, ATTEND_NEEDED, isGift, giftMessage, zoneName, dayText, occasionText, FORMAT_LABEL } from './formats.js?v=70e9cddf0e';
 
 // ---- the intent --------------------------------------------------------------------------------------------------
 const KEY = 'dc-studio-intent', TTL = 24 * 3600 * 1000;
@@ -113,7 +113,7 @@ function accountStepView(flow) {
 // ---- step 3: the email -------------------------------------------------------------------------------------------
 async function verifyStepView(flow, email) {
   const seq = routeNow();
-  const { verifyEmailBox } = await import('./gorder.js?v=164c9164fd');
+  const { verifyEmailBox } = await import('./gorder.js?v=70e9cddf0e');
   if (seq !== routeNow()) return;
   const advance = () => { stopWatch(); route(); };
   const box = verifyEmailBox(advance, { intro: `We’ll email a 6-digit code to ${email}. Already have a code from us? Enter it below.` });

@@ -4,9 +4,9 @@
 // Library expansion (studio-assets): extra shapes and photo frames (decor.mjs), extra patterns (patterns_ext.mjs) and the
 // raster textures and full-page backgrounds generated from the asset manifest (library_data.mjs) are APPENDED to the
 // original lists below; every original key keeps its exact meaning.
-import { DECOR_SHAPES, DECOR_FRAMES } from './decor.js?v=164c9164fd';
-import { PATTERNS_EXT } from './patterns_ext.js?v=164c9164fd';
-import { LIB_TEXTURES, LIB_BACKGROUNDS } from './library_data.js?v=164c9164fd';
+import { DECOR_SHAPES, DECOR_FRAMES } from './decor.js?v=70e9cddf0e';
+import { PATTERNS_EXT } from './patterns_ext.js?v=70e9cddf0e';
+import { LIB_TEXTURES, LIB_BACKGROUNDS } from './library_data.js?v=70e9cddf0e';
 
 // Geometry in points (72 per inch). Interior pages: 8 x 10 in trim + 0.125 in bleed (RPI 8 x 10 ImageWrap hardcover,
 // as Keepsakes). The cover is the front panel of RPI's cover template: 8.25 x 10.25 in board area, 0.75 in wrap

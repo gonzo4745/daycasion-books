@@ -391,6 +391,30 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 .potable td { vertical-align: top; }
 .potable td .small { white-space: normal; max-width: 280px; }
 .potable tr:focus { outline: 3px solid var(--focus); outline-offset: -3px; }
+/* staff orders, fulfilment resilience: views, search, the Open incidents panel, incident badges (staff pages only) */
+.poviews { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 2px; }
+.poviews button { appearance: none; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); padding: 8px 14px; min-height: 40px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.poviews button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.poviews button:focus-visible, .poinc h2:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.posearch { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 10px; margin: 8px 0 0; }
+.posearch .field { flex: 1 1 320px; margin: 0; }
+.posearch .actions { margin: 0 0 2px; }
+.posearch > p { flex-basis: 100%; margin: 4px 0 0; }
+.posearch input[type=search] { width: 100%; box-sizing: border-box; font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.poinc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0 4px; background: var(--note); }
+.poinc h2 { font-size: 18px; margin: 0 0 4px; }
+.poinc-list { list-style: none; margin: 0; padding: 0; }
+.poinc-item { padding: 10px 0; border-top: 1px solid var(--note-line); overflow-wrap: anywhere; }
+.poinc-item .actions { margin-top: 6px; }
+.poinc-item.resolved { opacity: .8; }
+.poinc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.poinc .textlink { padding: 2px 0; font-size: 14px; }
+.stag.potest { background: var(--card); color: var(--text); border: 1px dashed var(--line); letter-spacing: .04em; }
+.potable .poinc-badge { display: inline-block; margin: 0 4px 4px 0; }
+.potable td:nth-child(7) { min-width: 200px; }
+.potable td[data-testid=po-flags] { white-space: normal; min-width: 150px; }
+.potable tr.poattn td:first-child { box-shadow: inset 3px 0 0 var(--err); }
+.po-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .gform .grow4i { display: grid; grid-template-columns: 1fr 1.3fr 1.5fr .7fr; gap: 0 14px; }
 .gform .grow4 { display: grid; grid-template-columns: 2fr 1.2fr .6fr .8fr; gap: 0 14px; }
 @media (max-width: 760px) { .gform .grow4i, .gform .grow4 { grid-template-columns: 1fr 1fr; } }
