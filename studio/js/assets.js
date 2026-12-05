@@ -4,7 +4,7 @@
 // per WebP), and grids show one page at a time (more as the list is scrolled), so opening a panel costs a few requests.
 // Asset ids are the keys saved in pages (sticker `s`, shape `s`, photo `frame`, bg `pattern`/`texture`/`art`): they
 // never change, and every original asset keeps its original id and file.
-import { h } from './ui.js?v=4c4027aa7d';
+import { h } from './ui.js?v=164c9164fd';
 
 let indexP = null;
 export const libraryStats = { loads: 0, ms: null, bytes: null };
@@ -36,7 +36,7 @@ export function filterRows(rows, { q = '', cat = '', sub = '', style = '' } = {}
 export function facets(rows, key) { const m = new Map(); for (const r of rows) if (r[key]) m.set(r[key], (m.get(r[key]) || 0) + 1); return [...m]; }
 
 /** A thumbnail from the row's sprite sheet (a div sized by CSS; the sprite cell is scaled to fit). */
-export function spriteThumb(ix, row, asset, cls = 'sc-thumb') {
+export function spriteThumb(ix, row, asset, cls = 'sc-lthumb') {
   const el = h('span', { class: cls, 'aria-hidden': 'true' });
   const sp = row.p && ix.sprites[row.p[0]];
   if (!sp) return el;
