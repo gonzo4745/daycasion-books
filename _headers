@@ -1,0 +1,4 @@
+# Cloudflare Pages response headers. no-transform stops Cloudflare from modifying pages (e.g. injecting its analytics beacon);
+# the rest keeps Pages' default caching unchanged.
+/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
