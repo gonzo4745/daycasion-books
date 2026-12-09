@@ -1,16 +1,16 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=57af519a55';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=57af519a55';
-import { Doc } from './doc.js?v=57af519a55';
-import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=57af519a55';
-import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=57af519a55';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=57af519a55';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=57af519a55';
-import { libraryPanel } from './library.js?v=57af519a55';
-import { lapsedRetained } from './account.js?v=57af519a55';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=57af519a55';
-import { standaloneWindow } from './standalone.js?v=57af519a55';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=6b1fe46a3d';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=6b1fe46a3d';
+import { Doc } from './doc.js?v=6b1fe46a3d';
+import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=6b1fe46a3d';
+import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=6b1fe46a3d';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=6b1fe46a3d';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=6b1fe46a3d';
+import { libraryPanel } from './library.js?v=6b1fe46a3d';
+import { lapsedRetained } from './account.js?v=6b1fe46a3d';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=6b1fe46a3d';
+import { standaloneWindow } from './standalone.js?v=6b1fe46a3d';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -585,27 +585,29 @@ export async function editorView(projectId, $app) {
     const pats = PATTERNS.filter((p) => !BG.pat || (assetLib.byPattern ||= new Map(assetLib.patterns.map((r) => [r.i, r]))).get(p.key)?.c === BG.pat);
     const arts = filterRows(assetLib.backgrounds, { cat: BG.art }), texs = filterRows(assetLib.textures, { cat: BG.tex });
     const tile = (r, kind, on, pick) => h('button', { type: 'button', class: `sc-pat sc-pat-thumb${kind === 'art' ? ' tall' : ''}${on ? ' on' : ''}`, title: r.l, 'aria-label': r.l, dataset: { testid: `${kind}-${r.i}` }, onclick: pick }, spriteThumb(assetLib, r, ASSET));
-    const setBg = (patch, key) => { edit(() => { const p = page(); p.data.bg = { ...(p.data.bg || {}), ...patch }; for (const [kk, v] of Object.entries(patch)) if (v == null) delete p.data.bg[kk]; }, key); renderLeft(); };
+    // live: a slider's change (the panel isn't rebuilt under the slider being dragged); otherwise the panel shows the choice
+    const setBg = (patch, key, live = false) => { edit(() => { const p = page(); p.data.bg = { ...(p.data.bg || {}), ...patch }; for (const [kk, v] of Object.entries(patch)) if (v == null) delete p.data.bg[kk]; }, key); if (!live) renderLeft(); };
+    const bgNow = () => page().data.bg || {}; // the background as it is now (its sliders change it without rebuilding this panel)
     const pat = (p) => { const svg = patternSvg(p.key, bg.pc || '#E05A63');
-      return h('button', { type: 'button', class: `sc-pat${bg.pattern === p.key ? ' on' : ''}`, title: p.label, 'aria-label': p.label, dataset: { testid: `pattern-${p.key}` }, onclick: () => setBg({ pattern: p.key, texture: null, po: bg.po ?? 0.6 }),
+      return h('button', { type: 'button', class: `sc-pat${bg.pattern === p.key ? ' on' : ''}`, title: p.label, 'aria-label': p.label, dataset: { testid: `pattern-${p.key}` }, onclick: () => setBg({ pattern: p.key, texture: null, po: bgNow().po ?? 0.6 }),
         style: { backgroundColor: bg.color || '#FFFFFF', backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`, backgroundSize: '24px 24px' } }); };
     return h('div', { class: 'sc-pane' },
       h('h3', {}, page().kind === 'cover' ? 'Cover background' : `Page ${pageIndex()} background`), h('p', { class: 'sc-label' }, 'Colour'), swatches(bg.color || '#FFFFFF', (c) => setBg({ color: c }, 'bgcolor'), { testid: 'bg-colors' }),
       h('p', { class: 'sc-label' }, 'Background design'), chipRow(facets(assetLib.backgrounds, 'c'), BG.art, (v) => { BG.art = v; renderLeft(); }, { testid: 'art-cats' }),
-      pagedGrid([null, ...arts], (r) => (r ? tile(r, 'art', bg.art === r.i, () => setBg({ art: r.i, texture: null, ao: bg.ao ?? 1 }))
+      pagedGrid([null, ...arts], (r) => (r ? tile(r, 'art', bg.art === r.i, () => setBg({ art: r.i, texture: null, ao: bgNow().ao ?? 1 }))
         : h('button', { type: 'button', class: `sc-pat sc-pat-thumb tall none${!bg.art ? ' on' : ''}`, onclick: () => setBg({ art: null, ao: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 24, testid: 'art-grid' }),
-      bg.art ? slider('Design strength', bg.ao ?? 1, 0.1, 1, 0.05, (v) => setBg({ ao: v }, 'bgao')) : null,
+      bg.art ? slider('Design strength', bg.ao ?? 1, 0.1, 1, 0.05, (v) => setBg({ ao: v }, 'bgao', true)) : null,
       h('p', { class: 'sc-label' }, 'Pattern'), chipRow(facets(assetLib.patterns, 'c'), BG.pat, (v) => { BG.pat = v; renderLeft(); }, { testid: 'pattern-cats' }),
       pagedGrid([null, ...pats], (p) => (p ? pat(p) : h('button', { type: 'button', class: `sc-pat none${!bg.pattern ? ' on' : ''}`, onclick: () => setBg({ pattern: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 32, testid: 'pattern-grid' }),
       bg.pattern ? h('div', {}, h('p', { class: 'sc-label' }, 'Pattern colour'), swatches(bg.pc || '#E05A63', (c) => setBg({ pc: c }, 'bgpc')),
-        slider('Pattern size', bg.ps ?? 1, 0.5, 3, 0.05, (v) => setBg({ ps: v }, 'bgps')), slider('Pattern strength', bg.po ?? 0.6, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo'))) : null,
+        slider('Pattern size', bg.ps ?? 1, 0.5, 3, 0.05, (v) => setBg({ ps: v }, 'bgps', true)), slider('Pattern strength', bg.po ?? 0.6, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo', true))) : null,
       h('p', { class: 'sc-label' }, 'Paper texture'), chipRow(facets(assetLib.textures, 'c'), BG.tex, (v) => { BG.tex = v; renderLeft(); }, { testid: 'texture-cats' }),
       pagedGrid([null, ...texs.filter((r) => TEXTURES.some((t) => t.key === r.i))], (r) => (r ? tile(r, 'texture', bg.texture === r.i, () => setBg({ texture: r.i, pattern: null, art: null, po: 1 }))
         : h('button', { type: 'button', class: `sc-pat none${!bg.texture ? ' on' : ''}`, onclick: () => setBg({ texture: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 32, testid: 'texture-grid' }),
-      bg.texture ? slider('Texture strength', bg.po ?? 1, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo')) : null,
+      bg.texture ? slider('Texture strength', bg.po ?? 1, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo', true)) : null,
       page().kind === 'page' ? btn('Use this background on every page', async () => {
         if (!(await confirmDialog('Use this background on every page?', 'The background colour, pattern and texture of every page (not the cover) will change to this one. You can undo this.', 'Apply to all pages'))) return;
-        const ids = doc.pages.filter((p) => p.kind === 'page').map((p) => p.id); doc.change(ids, () => { for (const p of doc.pages) if (p.kind === 'page') p.data.bg = structuredClone(bg); }); renderAll();
+        const ids = doc.pages.filter((p) => p.kind === 'page').map((p) => p.id); doc.change(ids, () => { const cur = bgNow(); for (const p of doc.pages) if (p.kind === 'page') p.data.bg = structuredClone(cur); }); renderAll();
       }, { kind: 'wide' }) : null,
       page().kind === 'cover' ? coverSettings() : null);
   }
@@ -631,9 +633,22 @@ export async function editorView(projectId, $app) {
             edit(() => { page().data = data; }); renderAll(); } else addPage(data);
         } }, miniPage(previewPage(t, p), 92, sampleMedia(t), 1)))))));
   }
+  // A slider: the value shown at once, the page redrawn at most once a frame while it moves. Pressed (mouse, trackpad,
+  // touch), autosave waits until it is let go (doc.hold/release: one save and one undo step per drag; the journal keeps
+  // the change in this browser meanwhile). Keyboard changes save as any other edit (after a short pause).
   function slider(label, v, min, max, step, on) {
     const out = h('output', {}, String(r2(v)));
-    return h('label', { class: 'sc-slider' }, h('span', {}, label), h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: (e) => { out.textContent = String(r2(+e.target.value)); on(+e.target.value); } }), out);
+    let want = null, raf = 0, held = false;
+    const apply = () => { cancelAnimationFrame(raf); raf = 0; if (want !== null) { const x = want; want = null; on(x); } };
+    const end = () => {
+      window.removeEventListener('pointerup', end, true); window.removeEventListener('pointercancel', end, true); window.removeEventListener('blur', end);
+      apply(); if (held) { held = false; doc.release(150); }
+    };
+    return h('label', { class: 'sc-slider' }, h('span', {}, label), h('input', { type: 'range', min, max, step, value: v, 'aria-label': label,
+      onpointerdown: (e) => { if (!canEdit || E.ded || e.button > 0 || held) return; held = true; doc.hold();
+        window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true); window.addEventListener('blur', end); },
+      oninput: (e) => { out.textContent = String(r2(+e.target.value)); want = +e.target.value; if (!held) apply(); else if (!raf) raf = requestAnimationFrame(apply); },
+      onchange: end, onblur: end }), out);
   }
 
   // ---- right panel: the selected item

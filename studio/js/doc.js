@@ -10,7 +10,7 @@
 //    is fixed. A save the server refuses (4xx) is handled the same way (the changes stay in this browser, the page is
 //    named, the next change tries again); a photo that is no longer available can be taken out of its frame.
 //    Lost connections and server errors are retried as before.
-import { rpc } from './api.js?v=57af519a55';
+import { rpc } from './api.js?v=6b1fe46a3d';
 
 const JOURNAL = (id) => `scrapcasion-unsaved-${id}`;
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
@@ -43,7 +43,8 @@ export class Doc {
     this.onOnline = () => { if (this.status === 'offline') { this.fails = 0; this.schedule(50); } };
     window.addEventListener('online', this.onOnline);
   }
-  dispose() { clearTimeout(this.timer); window.removeEventListener('online', this.onOnline); }
+  dispose() { clearTimeout(this.timer); window.removeEventListener('online', this.onOnline);
+    if (this.onHide) { document.removeEventListener('visibilitychange', this.onHide); window.removeEventListener('pagehide', this.onHide); } }
   /** "page 3" / "the cover", as the strip shows it. */
   pageName(id) { const i = this.pages.findIndex((p) => p.id === id); return i === 0 ? 'the cover' : i > 0 ? `page ${i}` : 'a page'; }
   /** A page over the server's limits: a message naming it, else null. */
@@ -76,7 +77,8 @@ export class Doc {
     const after = this.snap([...new Set([...ids, ...this.order().filter((id) => !before.order.includes(id))])]);
     for (const id of Object.keys(after.pages)) if (!(id in before.pages)) before.pages[id] = null;
     const now = Date.now();
-    if (key && this.last && this.last.key === key && now - this.last.at < 1200 && this.undoStack.length) {
+    // while a slider is held the whole drag is one step, however long it pauses
+    if (key && this.last && this.last.key === key && (this.held || now - this.last.at < 1200) && this.undoStack.length) {
       const top = this.undoStack[this.undoStack.length - 1]; top.after = after; this.last.at = now; // same edit continued
     } else { this.undoStack.push({ before, after }); if (this.undoStack.length > 200) this.undoStack.shift(); this.last = { key, at: now }; }
     this.redoStack = [];
@@ -99,7 +101,26 @@ export class Doc {
     if (this.stopped) return;
     // while a problem is shown its status stays (the save below checks again)
     this.setStatus(this.isDirty() ? (this.problem && ['invalid', 'error'].includes(this.status) ? this.status : 'unsaved') : 'saved');
-    clearTimeout(this.timer); this.timer = setTimeout(() => this.save(), ms);
+    clearTimeout(this.timer);
+    if (this.held) return; // a slider is being dragged: saved when it is let go (release)
+    this.timer = setTimeout(() => this.save(), ms);
+  }
+  /** A slider is pressed (mouse, trackpad, touch): its changes are shown and kept in this browser (the journal) as
+   *  usual, but autosave waits until it is let go, and the whole drag is one undo step. */
+  hold() {
+    if (this.held) return;
+    this.held = true; this.last = null; clearTimeout(this.timer);
+    // the safety net: leaving or hiding the window counts as letting go (the change is kept and saved)
+    this.onHide = (e) => { if (e.type === 'pagehide' || document.visibilityState === 'hidden') this.release(0); };
+    document.addEventListener('visibilitychange', this.onHide); window.addEventListener('pagehide', this.onHide);
+  }
+  /** The slider was let go (or the window was left): kept now and saved after `ms`, as any other change. */
+  release(ms = 0) {
+    if (!this.held) return;
+    this.held = false;
+    document.removeEventListener('visibilitychange', this.onHide); window.removeEventListener('pagehide', this.onHide);
+    if (this.isDirty()) this.writeJournalNow();
+    this.schedule(ms);
   }
   async save() {
     if (this.stopped) return false;
@@ -187,15 +208,16 @@ export class Doc {
       changed: Object.fromEntries(dirty.map((p) => [p.id, this.changedAt[p.id] || new Date().toISOString()])) };
   }
   writeJournal() {
+    if (this.held && this.jt) return; // dragging a slider: written every 250 ms while it moves (not only when it stops)
     clearTimeout(this.jt);
-    this.jt = setTimeout(() => this.writeJournalNow(), 250);
+    this.jt = setTimeout(() => { this.jt = null; this.writeJournalNow(); }, 250);
   }
   writeJournalNow() {
-    clearTimeout(this.jt);
+    clearTimeout(this.jt); this.jt = null;
     if (!this.isDirty()) { this.clearJournal(); return; }
     try { localStorage.setItem(JOURNAL(this.id), JSON.stringify(this.journalData())); } catch (e) { /* full or off: the server copy is still there */ }
   }
-  clearJournal() { clearTimeout(this.jt); try { localStorage.removeItem(JOURNAL(this.id)); } catch (e) { /* off */ } }
+  clearJournal() { clearTimeout(this.jt); this.jt = null; try { localStorage.removeItem(JOURNAL(this.id)); } catch (e) { /* off */ } }
   static journal(id) { try { return JSON.parse(localStorage.getItem(JOURNAL(id)) || 'null'); } catch (e) { return null; } }
   static dropJournal(id) { try { localStorage.removeItem(JOURNAL(id)); } catch (e) { /* off */ } }
   /** Scrapbooks with unsaved changes kept in this browser (their ids). */
