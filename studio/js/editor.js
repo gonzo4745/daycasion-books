@@ -1,16 +1,16 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=6b1fe46a3d';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=6b1fe46a3d';
-import { Doc } from './doc.js?v=6b1fe46a3d';
-import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=6b1fe46a3d';
-import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=6b1fe46a3d';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=6b1fe46a3d';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=6b1fe46a3d';
-import { libraryPanel } from './library.js?v=6b1fe46a3d';
-import { lapsedRetained } from './account.js?v=6b1fe46a3d';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=6b1fe46a3d';
-import { standaloneWindow } from './standalone.js?v=6b1fe46a3d';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=da1ad72356';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=da1ad72356';
+import { Doc } from './doc.js?v=da1ad72356';
+import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=da1ad72356';
+import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=da1ad72356';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=da1ad72356';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=da1ad72356';
+import { libraryPanel } from './library.js?v=da1ad72356';
+import { lapsedRetained } from './account.js?v=da1ad72356';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=da1ad72356';
+import { standaloneWindow } from './standalone.js?v=da1ad72356';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -605,7 +605,7 @@ export async function editorView(projectId, $app) {
       pagedGrid([null, ...texs.filter((r) => TEXTURES.some((t) => t.key === r.i))], (r) => (r ? tile(r, 'texture', bg.texture === r.i, () => setBg({ texture: r.i, pattern: null, art: null, po: 1 }))
         : h('button', { type: 'button', class: `sc-pat none${!bg.texture ? ' on' : ''}`, onclick: () => setBg({ texture: null }) }, 'None')), { cls: 'sc-pat-grid', pageSize: 32, testid: 'texture-grid' }),
       bg.texture ? slider('Texture strength', bg.po ?? 1, 0.1, 1, 0.05, (v) => setBg({ po: v }, 'bgpo', true)) : null,
-      page().kind === 'page' ? btn('Use this background on every page', async () => {
+      page().kind === 'page' ? btn('Apply to all pages', async () => {
         if (!(await confirmDialog('Use this background on every page?', 'The background colour, pattern and texture of every page (not the cover) will change to this one. You can undo this.', 'Apply to all pages'))) return;
         const ids = doc.pages.filter((p) => p.kind === 'page').map((p) => p.id); doc.change(ids, () => { const cur = bgNow(); for (const p of doc.pages) if (p.kind === 'page') p.data.bg = structuredClone(cur); }); renderAll();
       }, { kind: 'wide' }) : null,

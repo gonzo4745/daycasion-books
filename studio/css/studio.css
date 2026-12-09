@@ -18,7 +18,7 @@ p{margin:0 0 10px}
 .sc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--paper);cursor:pointer;white-space:nowrap;font-weight:500}
 .sc-btn:hover:not(:disabled){border-color:#C9C2B6;background:#FBFAF7}.sc-btn:disabled{opacity:.45;cursor:not-allowed}
 .sc-btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.sc-btn.primary:hover:not(:disabled){background:#16245a}
-.sc-btn.ghost{border-color:transparent;background:transparent}.sc-btn.wide{width:100%}.sc-btn.danger{background:#B3261E;border-color:#B3261E;color:#fff}
+.sc-btn.ghost{border-color:transparent;background:transparent}.sc-btn.wide{width:100%;white-space:normal;text-align:center}.sc-btn.danger{background:#B3261E;border-color:#B3261E;color:#fff}
 .sc-btn.danger:hover:not(:disabled){background:#8C1D18;border-color:#8C1D18;color:#fff}
 .sc-btn.danger-text{color:#B3261E}.sc-btn.mini{min-height:28px;padding:2px 10px;font-size:13px}
 .sc-btn.toggle{border-radius:8px;min-width:36px}.sc-btn.toggle.on{background:var(--navy);color:#fff;border-color:var(--navy)}.sc-btn.italic span{font-style:italic;font-family:Georgia,serif}
@@ -117,7 +117,7 @@ textarea{resize:vertical}label{display:block;font-weight:600;margin:10px 0 4px}.
 .sc-inline{display:flex;align-items:center;gap:8px;margin:0 0 10px}.sc-inline span{margin:0;white-space:nowrap}.sc-inline select{min-height:32px;padding:4px 8px}
 .sc-more{margin-top:10px}
 .sc-shape-btn svg{max-width:100%;height:auto;max-height:44px}
-.sc-layouts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.sc-layout{border:1px solid var(--line);border-radius:8px;background:#F7F3EC;padding:6px;cursor:pointer;display:flex;justify-content:center}
+.sc-layouts{display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));gap:8px}.sc-layout{border:1px solid var(--line);border-radius:8px;background:#F7F3EC;padding:6px;cursor:pointer;display:flex;justify-content:center}
 .sc-layout:hover{border-color:var(--coral)}.sc-cover-settings{margin-top:18px;border-top:1px solid var(--line)}
 .sc-tips{padding-left:18px;color:var(--muted);font-size:13px}.sc-tips li{margin-bottom:6px}
 /* library */
