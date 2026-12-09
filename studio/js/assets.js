@@ -4,7 +4,7 @@
 // per WebP), and grids show one page at a time (more as the list is scrolled), so opening a panel costs a few requests.
 // Asset ids are the keys saved in pages (sticker `s`, shape `s`, photo `frame`, bg `pattern`/`texture`/`art`): they
 // never change, and every original asset keeps its original id and file.
-import { h } from './ui.js?v=da1ad72356';
+import { h } from './ui.js?v=d30172e145';
 
 let indexP = null;
 export const libraryStats = { loads: 0, ms: null, bytes: null };

@@ -1,16 +1,16 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=da1ad72356';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=da1ad72356';
-import { Doc } from './doc.js?v=da1ad72356';
-import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=da1ad72356';
-import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=da1ad72356';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=da1ad72356';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=da1ad72356';
-import { libraryPanel } from './library.js?v=da1ad72356';
-import { lapsedRetained } from './account.js?v=da1ad72356';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=da1ad72356';
-import { standaloneWindow } from './standalone.js?v=da1ad72356';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=d30172e145';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=d30172e145';
+import { Doc } from './doc.js?v=d30172e145';
+import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=d30172e145';
+import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=d30172e145';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=d30172e145';
+import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=d30172e145';
+import { libraryPanel } from './library.js?v=d30172e145';
+import { lapsedRetained } from './account.js?v=d30172e145';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=d30172e145';
+import { standaloneWindow } from './standalone.js?v=d30172e145';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
