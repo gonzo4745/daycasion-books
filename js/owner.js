@@ -186,7 +186,8 @@
   function printedCard(b) {
     const hard = b.format === 'hardcover';
     const title = `${b.profile_name || ''} · ${familyTitle(b.family)}`;
-    const meta = [hard ? 'Hardcover 8 x 10 in' : 'Softcover 6 x 9 in', periodLabel(b.period_type, b.period_start, b.period_end),
+    // a hardcover's own recorded size (dc_keepsake_my_keepsakes book_size_text; older servers: 8 x 10)
+    const meta = [hard ? `Hardcover ${/^[0-9. x]+in$/.test(b.book_size_text || '') ? b.book_size_text : '8 x 10 in'}` : 'Softcover 6 x 9 in', periodLabel(b.period_type, b.period_start, b.period_end),
       b.page_count ? `${b.page_count} pages` : '', b.price_cents && b.stage === 'preview' ? money(b.price_cents) : ''].filter(Boolean).join(' · ');
     const reviewable = isHardcoverProof(b) && ['proof_ready', 'approved', 'expired'].includes(b.status);
     const coverImg = el('img', { alt: '', 'data-proof-cover': b.id, hidden: true });

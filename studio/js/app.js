@@ -20,18 +20,18 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered here in the Studio (gorder.js); every other scrapbook keeps the app's
 // approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=4568448c15';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=03314ef06f';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, ApiError, TERMS_STATEMENT } from './api.js?v=4568448c15';
-import { intent, onboardRoute, signedUp, flowHash } from './onboard.js?v=4568448c15'; // Section 6 Phase 1: account-first codes
-import { Doc } from './doc.js?v=4568448c15';
-import { renderPage, baseCss } from './scrap/scene.js?v=4568448c15';
-import { pageBox, sizeKey } from './scrap/catalog.js?v=4568448c15';
-import { viewPath } from './assets.js?v=4568448c15';
-import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=4568448c15'; // Account page; Gathering status/explanations
+  updatePassword, ApiError, TERMS_STATEMENT } from './api.js?v=03314ef06f';
+import { intent, onboardRoute, signedUp, flowHash } from './onboard.js?v=03314ef06f'; // Section 6 Phase 1: account-first codes
+import { Doc } from './doc.js?v=03314ef06f';
+import { renderPage, baseCss } from './scrap/scene.js?v=03314ef06f';
+import { pageBox, sizeKey } from './scrap/catalog.js?v=03314ef06f';
+import { viewPath } from './assets.js?v=03314ef06f';
+import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=03314ef06f'; // Account page; Gathering status/explanations
 // Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page; standalone
-import { formatBlock, headLine, isGifting, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=4568448c15';
-import { standaloneHomeNote, standaloneOn, standaloneActive, windowNote, standaloneWindow, keepDays } from './standalone.js?v=4568448c15';
+import { formatBlock, headLine, isGifting, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=03314ef06f';
+import { standaloneHomeNote, standaloneOn, standaloneActive, windowNote, standaloneWindow, keepDays } from './standalone.js?v=03314ef06f';
 
 export const ASSET = (p) => `assets/${p}`;
 /** Assets for pages drawn on screen (canvas, thumbnails): large raster files come as screen copies (assets.js viewPath). */
@@ -167,7 +167,7 @@ export const TERMS_NEEDED = 'Please accept the Terms of Use and Privacy Policy t
  *  Asked once per page; an error or an older server counts as not open (the pre-launch state: no general registration). */
 let availP = null;
 export function studioOpen() {
-  availP ||= import('./api.js?v=4568448c15').then(({ publicRpc }) => publicRpc('dc_scrap_studio_availability'))
+  availP ||= import('./api.js?v=03314ef06f').then(({ publicRpc }) => publicRpc('dc_scrap_studio_availability'))
     .then((a) => a?.standalone_open === true, () => { availP = null; return false; });
   return availP;
 }
@@ -309,7 +309,7 @@ let welcomeNext = false;
 const takeWelcome = () => { const w = welcomeNext; welcomeNext = false; return w; };
 function welcomeNow() { welcomeNext = true; if (location.hash !== '#/') location.hash = '#/'; else route(); }
 async function newAccountVerifyView() {
-  const { verifyEmailBox } = await import('./gorder.js?v=4568448c15');
+  const { verifyEmailBox } = await import('./gorder.js?v=03314ef06f');
   centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'new-verify' } }, logo(), h('h1', {}, 'Confirm your email'),
     h('p', { class: 'sc-muted' }, 'Your DayCasion account is created. One more step: confirm your email address.'),
     verifyEmailBox(() => welcomeNow(), { intro: 'We’ll email you a 6-digit code. A confirmed email is needed to redeem a gift or a registration code.' }),
@@ -437,7 +437,7 @@ async function homeView() {
   // Section 6 Phase 2: standalone is open to this account but needs a confirmed email first (the server's rule): the
   // 6-digit email code, then the page reloads as a standalone Studio
   if (!home.visible && home.standalone?.needs_email_verification === true) {
-    const { verifyEmailBox } = await import('./gorder.js?v=4568448c15');
+    const { verifyEmailBox } = await import('./gorder.js?v=03314ef06f');
     if (moved()) return;
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow', dataset: { testid: 'standalone-verify' } },
       h('h1', {}, 'Confirm your email to start your scrapbook'),
@@ -462,7 +462,7 @@ async function homeView() {
   try { emailState = await rpc('dc_account_email_status'); } catch (e) { if (e.message === 'signed-out') return; }
   if (moved()) return;
   if (emailState && emailState.verified === false) {
-    const { verifyEmailBox } = await import('./gorder.js?v=4568448c15');
+    const { verifyEmailBox } = await import('./gorder.js?v=03314ef06f');
     if (moved()) return;
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow', dataset: { testid: 'studio-verify' } },
       h('h1', {}, 'Confirm your email to use ScrapCasion Studio'),
@@ -730,7 +730,7 @@ async function phoneView() {
   const at = location.hash, hit = PHONE_ELSEWHERE.find(([re]) => re.test(at));
   const note = hit ? `${hit[1]} available on a computer: on a desktop or laptop, go to DayCasion.com and choose ScrapCasion Studio. On this phone you can add photos.` : '';
   if (at !== '#/upload') { history.replaceState(null, '', location.pathname + location.search + '#/upload'); current = location.hash; }
-  const { uploadView } = await import('./upload.js?v=4568448c15');
+  const { uploadView } = await import('./upload.js?v=03314ef06f');
   return uploadView($app, { signOutNow, phone: true, note, explain: endedGatherings, welcome: takeWelcome() });
 }
 
@@ -767,12 +767,12 @@ export async function route() {
   }
   if (isPhone()) return phoneView(); // phones: only Add photos (any other address says where it is)
   if (location.hash === '#/account') return accountView($app); // Account: who you are, plan, Gatherings, delete (phones and computers)
-  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=4568448c15'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
+  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=03314ef06f'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=4568448c15'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=03314ef06f'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) return needsComputerView(m[1]); // explained (never a silent redirect); opens once the window qualifies
-    const { editorView } = await import('./editor.js?v=4568448c15'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=03314ef06f'); return editorView(m[1], $app);
   }
   return homeView();
 }
