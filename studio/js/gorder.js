@@ -12,10 +12,11 @@
 //   copies after the book's print files were removed (60 days after it shipped; dc_gathering_copies_info): the
 //     customer makes a NEW preview of the scrapbook ("Make a new preview for copies"), checks and approves it, and the
 //     copies are printed from it. If the scrapbook's pages are no longer kept, a plain explanation instead.
-import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=d30172e145';
-import { rpc, authed, ApiError } from './api.js?v=d30172e145';
-import { state, isDesktop } from './app.js?v=d30172e145';
-import { isGift } from './formats.js?v=d30172e145';
+import { h, btn, icon, toast, money, fmtDate, confirmDialog } from './ui.js?v=4568448c15';
+import { rpc, authed, ApiError } from './api.js?v=4568448c15';
+import { state, isDesktop } from './app.js?v=4568448c15';
+import { isGift } from './formats.js?v=4568448c15';
+import { sizeOf } from './scrap/catalog.js?v=4568448c15';
 
 const STATES = 'AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const STATUS = { approved: 'Waiting for payment', queued: 'Ordered: preparing print files', generating: 'Ordered: preparing print files', print_ready: 'Sent to the printer',
@@ -185,7 +186,7 @@ export function gatheringPanel({ proof, orderId, rerender }) {
     const gift = isGift(o) || isGift(g); // Round 8: a ScrapCasion gift
     const coordinator = gift ? 'If you need help, please contact info@daycasion.com.' : `If you need help, please contact your event coordinator${g.host_name ? ` (${g.host_name})` : ''}.`;
     const ENDED = gift ? 'The time to order your gift book has ended.' : 'Your Gathering access has ended.';
-    const out = [h('h2', {}, 'Your printed hardcover'), h('p', {}, `8 × 10 in hardcover, ${proof.page_count} pages`)];
+    const out = [h('h2', {}, 'Your printed hardcover'), h('p', {}, `${sizeOf(proof.book_size).label} hardcover, ${proof.page_count} pages`)];
     // a new preview made for extra copies after the book's print files were removed: approve it, then order copies
     if (o.copies?.role === 'reprint_proof') {
       out[0] = h('h2', {}, 'New preview for extra copies');

@@ -5,10 +5,10 @@
 // Uploads go through the same steps as the Add photos page (upload.js: the original unchanged, SHA-256 dedupe, HEIC/HEIF/
 // AVIF accepted). The library shows each upload's display copy and thumbnail (the original is kept for printing), and
 // uploads still being prepared on the server ("Preparing…") or that couldn't be prepared (with the reason).
-import { h, btn, icon, toast, confirmDialog } from './ui.js?v=d30172e145';
-import { rpc, signed, linkOf, removeFiles } from './api.js?v=d30172e145';
-import { UPLOAD_TYPES, ACCEPT, TYPES_TEXT, fileType, sha256Hex, decodeImage, sendPhoto, statusPoller } from './upload.js?v=d30172e145';
-import { allowanceInfo } from './standalone.js?v=d30172e145';
+import { h, btn, icon, toast, confirmDialog } from './ui.js?v=4568448c15';
+import { rpc, signed, linkOf, removeFiles } from './api.js?v=4568448c15';
+import { UPLOAD_TYPES, ACCEPT, TYPES_TEXT, fileType, sha256Hex, decodeImage, sendPhoto, statusPoller } from './upload.js?v=4568448c15';
+import { allowanceInfo } from './standalone.js?v=4568448c15';
 
 /** The photo files the Studio uploads (the upload button, and files dropped on the page or the photo library). */
 export const IMAGE_TYPES = Object.keys(UPLOAD_TYPES);

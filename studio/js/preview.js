@@ -6,12 +6,13 @@
 // Anything that needs attention (a photo that may print soft, text that doesn't fit its box, an item near the edge
 // that may be trimmed, blank pages added) is listed with its page. Regular scrapbooks are approved and ordered in the
 // app; Gathering scrapbooks are approved and ordered here (gorder.js).
-import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=d30172e145';
-import { rpc, signed, linkOf } from './api.js?v=d30172e145';
-import { isDesktop, state } from './app.js?v=d30172e145';
-import { gatheringPanel } from './gorder.js?v=d30172e145';
-import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=d30172e145';
-import { DEDICATION_LABEL } from './formats.js?v=d30172e145';
+import { h, btn, icon, toast, money, fmtDate } from './ui.js?v=4568448c15';
+import { rpc, signed, linkOf } from './api.js?v=4568448c15';
+import { isDesktop, state } from './app.js?v=4568448c15';
+import { gatheringPanel } from './gorder.js?v=4568448c15';
+import { standalonePanel, standaloneWeb, standaloneWindow } from './standalone.js?v=4568448c15';
+import { DEDICATION_LABEL } from './formats.js?v=4568448c15';
+import { sizeOf } from './scrap/catalog.js?v=4568448c15';
 
 const WARN = {
   photo_soft: (w) => `A photo may print slightly soft (about ${w.ppi} pixels per inch). A larger version of the photo, or a smaller photo box, prints sharper.`,
@@ -169,7 +170,7 @@ export async function previewView(projectId, $app) {
     !proof.current ? h('div', { class: 'sc-note warn', dataset: { testid: 'outdated' } }, h('div', {}, h('strong', {}, 'This preview is out of date.'),
       h('p', {}, 'The scrapbook was changed after this preview was made. Make a new preview before approving.'),
       isDesktop() && canEdit ? btn('Make a new preview', async () => { const id = await makeNew(); if (id) previewView(projectId, $app); }, { kind: 'primary', testid: 'remake' }) : null)) : null,
-    web ? null : h('h2', {}, 'Printed hardcover'), web ? null : h('p', { dataset: { testid: 'price' } }, `8 × 10 in hardcover, ${proof.page_count} pages: ${money(proof.price_cents)}`, h('br'), `Standard shipping ${money(proof.shipping_cents)} (contiguous US and Washington, DC)`),
+    web ? null : h('h2', {}, 'Printed hardcover'), web ? null : h('p', { dataset: { testid: 'price' } }, `${sizeOf(proof.book_size).label} hardcover, ${proof.page_count} pages: ${money(proof.price_cents)}`, h('br'), `Standard shipping ${money(proof.shipping_cents)} (contiguous US and Washington, DC)`),
     !web && total ? h('p', {}, h('strong', {}, `Total ${money(total)}`)) : null,
     h('p', { class: 'sc-small sc-muted' }, web ? `Preview made ${fmtDate(proof.created_at)}.` : `Preview made ${fmtDate(proof.created_at)}. The price is guaranteed until ${fmtDate(proof.quote_expires_at)}.`),
     clean ? h('p', { class: 'sc-small sc-muted', dataset: { testid: 'proof-mode', mode: 'clean' } }, 'Your book is ordered, so these pages are shown without the watermark. They are screen copies for checking; your book is printed from the full-resolution print files.')

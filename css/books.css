@@ -496,6 +496,9 @@ details.original summary { cursor: pointer; font-weight: 600; color: var(--link)
 .gded-date { font-family: 'DM Sans', system-ui, sans-serif; font-size: calc(10 * var(--gded-pt)); line-height: 1.5; letter-spacing: .16em; text-transform: uppercase; color: #4A4A4A;
   margin-top: calc(12 * var(--gded-pt)); max-width: 100%; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .gded-page { width: 100%; --gded-pt: calc((100vw - 64px) / 576); } }
+/* ScrapCasion 8.5 x 11 Gatherings: the 612 x 792 pt page */
+.gded-page.letter { --gded-pt: calc(300px / 612); aspect-ratio: 612 / 792; }
+@media (max-width: 560px) { .gded-page.letter { --gded-pt: calc((100vw - 64px) / 612); } }
 /* Round 5 (staff): the dedication message (as the book engine prints it: Lora italic, 13 pt stepping down to 11 pt,
    line breaks kept, a 380 pt wide box), the "company name missing" state, gift credits, small row buttons */
 .gded-message { font-family: Lora, Georgia, serif; font-style: italic; line-height: 1.5; color: #3A3A3A; width: calc(380 * var(--gded-pt)); max-width: 100%;

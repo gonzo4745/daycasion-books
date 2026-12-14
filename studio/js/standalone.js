@@ -9,9 +9,10 @@
 // the number of photos (photo_limit null: only storage is shown); each scrapbook has 45 days from its creation to be
 // completed and ordered (dc_scrap_home(true) projects: standalone_ends_at; "Complete and order by <date>"); after that
 // (no plan) editing, previews and checkout are refused with the server's message (STANDALONE_ENDED).
-import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=d30172e145';
-import { rpc, authed, ApiError } from './api.js?v=d30172e145';
-import { addressForm } from './gorder.js?v=d30172e145';
+import { h, btn, icon, toast, money, confirmDialog } from './ui.js?v=4568448c15';
+import { rpc, authed, ApiError } from './api.js?v=4568448c15';
+import { addressForm } from './gorder.js?v=4568448c15';
+import { sizeOf } from './scrap/catalog.js?v=4568448c15';
 
 const fmtBytes = (b) => (!b ? '0 MB' : b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace(/\.0$/, '')} GB` : `${Math.max(0.1, b / 1048576).toFixed(1).replace(/\.0$/, '')} MB`);
 /** Standalone ScrapCasion is switched on and this account may use it. */
@@ -71,7 +72,8 @@ export function priceRule(home) {
     max: p.max_pages != null ? Number(p.max_pages) : null, shipping: hc.shipping_cents != null ? Number(hc.shipping_cents) : null,
     min: hc.min_pages != null ? Number(hc.min_pages) : 20 };
 }
-export const priceRuleText = (r) => `Your printed 8 × 10 in hardcover is ${money(r.base)} for up to ${r.included} pages, plus ${money(r.perPage)} for each additional page${r.max ? ` (up to ${r.max} pages)` : ''}${r.shipping != null ? `, and ${money(r.shipping)} standard shipping` : ''}.`;
+/** `size`: the book size being described (a new scrapbook: the configured default, home.new_book_size). */
+export const priceRuleText = (r, size) => `Your printed ${sizeOf(size).label} hardcover is ${money(r.base)} for up to ${r.included} pages, plus ${money(r.perPage)} for each additional page${r.max ? ` (up to ${r.max} pages)` : ''}${r.shipping != null ? `, and ${money(r.shipping)} standard shipping` : ''}.`;
 /** Section 7: the final page count and the blank pages added, in words (from the server's preview: pages_designed is
  *  what the customer made, page_count what is printed and charged). */
 export function pagesNote(proof, home) {
@@ -90,7 +92,7 @@ export function priceBreakdown(proof, home, tax = 'none') {
   const extra = Math.max(0, proof.page_count - r.included), ship = proof.shipping_cents ?? r.shipping ?? 0;
   const row = (label, amount, testid) => h('tr', { dataset: { testid } }, h('td', {}, label), h('td', { class: 'sc-num' }, amount));
   return h('table', { class: 'sc-price', dataset: { testid: 'price-breakdown' } }, h('tbody', {},
-    row(`8 × 10 in hardcover, ${proof.page_count} pages (up to ${r.included} pages included)`, money(r.base), 'price-base'),
+    row(`${sizeOf(proof.book_size).label} hardcover, ${proof.page_count} pages (up to ${r.included} pages included)`, money(r.base), 'price-base'),
     extra ? row(`${extra} additional page${extra === 1 ? '' : 's'} × ${money(r.perPage)}`, money(extra * r.perPage), 'price-extra') : null,
     row('Standard shipping', money(ship), 'price-shipping'),
     tax === 'stripe' ? row('Sales tax', 'Calculated on the payment page', 'price-tax') : null,
@@ -106,7 +108,7 @@ export function standaloneHomeNote(home) {
     return h('div', { class: 'sc-note', role: 'note', dataset: { testid: 'standalone-note' } }, icon('book'), h('div', {},
       h('strong', {}, 'ScrapCasion without a DayCasion subscription'),
       h('p', {}, 'Make a scrapbook here with photos you upload, preview it and order the printed hardcover on this website. Creating it is free: you pay only when you order your book. You don’t need the app.'),
-      priceRule(home) ? h('p', { class: 'sc-small', dataset: { testid: 'standalone-price' } }, priceRuleText(priceRule(home))) : null,
+      priceRule(home) ? h('p', { class: 'sc-small', dataset: { testid: 'standalone-price' } }, priceRuleText(priceRule(home), home?.new_book_size)) : null,
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-one' } }, 'You can work on one scrapbook at a time. Once you’ve ordered its hardcover, you can start another.'),
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-allowance' } }, a.text),
       h('p', { class: 'sc-small', dataset: { testid: 'standalone-window-note' } }, `You have ${keepDays(home)} days from when you start your scrapbook to complete and order it. If you delete it and start again, the new scrapbook keeps the same deadline (deleting doesn’t restart the ${keepDays(home)} days); once you’ve ordered a book, your next scrapbook gets its own ${keepDays(home)} days. After that, scrapbooks that weren’t ordered are removed ${Number(sa.cleanup_grace_hours) || 24} hours later (books you ordered aren’t affected). Ordering closes when the ${keepDays(home)} days end: the ${Number(sa.cleanup_grace_hours) || 24} hours after them are only for the removal.`),

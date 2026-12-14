@@ -20,24 +20,24 @@
 // Gathering scrapbook here on the web (no app needed). The scrapbook's event association decides its workflow:
 // Gathering scrapbooks are approved and ordered here in the Studio (gorder.js); every other scrapbook keeps the app's
 // approval and ordering.
-import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=d30172e145';
+import { h, btn, icon, toast, dialog, confirmDialog, htmlNode, uuid, money, fmtDate } from './ui.js?v=4568448c15';
 import { loadSession, signIn, signOut, onSignOut, rpc, currentEmail, signed, signUp, passwordProblem, requestReset, recoverySession,
-  updatePassword, ApiError, TERMS_STATEMENT } from './api.js?v=d30172e145';
-import { intent, onboardRoute, signedUp, flowHash } from './onboard.js?v=d30172e145'; // Section 6 Phase 1: account-first codes
-import { Doc } from './doc.js?v=d30172e145';
-import { renderPage, baseCss } from './scrap/scene.js?v=d30172e145';
-import { pageBox } from './scrap/catalog.js?v=d30172e145';
-import { viewPath } from './assets.js?v=d30172e145';
-import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=d30172e145'; // Account page; Gathering status/explanations
+  updatePassword, ApiError, TERMS_STATEMENT } from './api.js?v=4568448c15';
+import { intent, onboardRoute, signedUp, flowHash } from './onboard.js?v=4568448c15'; // Section 6 Phase 1: account-first codes
+import { Doc } from './doc.js?v=4568448c15';
+import { renderPage, baseCss } from './scrap/scene.js?v=4568448c15';
+import { pageBox, sizeKey } from './scrap/catalog.js?v=4568448c15';
+import { viewPath } from './assets.js?v=4568448c15';
+import { accountView, gatheringStatus, endedGatherings, lapsedRetained } from './account.js?v=4568448c15'; // Account page; Gathering status/explanations
 // Round 4: event formats (hybrid attendance, the meeting link), Corporate Gifting, the dedication page; standalone
-import { formatBlock, headLine, isGifting, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=d30172e145';
-import { standaloneHomeNote, standaloneOn, standaloneActive, windowNote, standaloneWindow, keepDays } from './standalone.js?v=d30172e145';
+import { formatBlock, headLine, isGifting, dedicationMissing, DEDICATION_MISSING, isGift } from './formats.js?v=4568448c15';
+import { standaloneHomeNote, standaloneOn, standaloneActive, windowNote, standaloneWindow, keepDays } from './standalone.js?v=4568448c15';
 
 export const ASSET = (p) => `assets/${p}`;
 /** Assets for pages drawn on screen (canvas, thumbnails): large raster files come as screen copies (assets.js viewPath). */
 export const VIEW_ASSET = (p) => ASSET(viewPath(p));
 const $app = document.getElementById('app');
-let home = null, templates = null;
+let home = null; const templatesBySize = {};
 export const state = { home: null };
 
 document.documentElement.classList.remove('dc-guard');
@@ -85,7 +85,12 @@ function needsComputerView(projectId) {
   };
   watchWidth(draw); draw();
 }
-export async function loadTemplates() { templates ||= fetch(ASSET('templates.json')).then((r) => r.json()); return templates; }
+/** The starter templates for a book size (each size has its own set, designed for its page; the same template keys). */
+export const templateFile = (size) => (sizeKey(size) === 'hc85x11' ? 'templates-hc85x11.json' : 'templates.json');
+export async function loadTemplates(size) { const k = sizeKey(size); templatesBySize[k] ||= fetch(ASSET(templateFile(k))).then((r) => r.json()); return templatesBySize[k]; }
+/** The size a NEW scrapbook gets: its Gathering's (or gift's) size, otherwise ScrapCasion's configured default (the server
+ *  decides the same way when it creates the scrapbook). */
+export const newBookSize = (gathering = null) => sizeKey(gathering?.book_size || state.home?.new_book_size || home?.new_book_size);
 /** The templates offered for new scrapbooks and in the Layouts panel (retired ones stay in templates.json, unlisted). */
 export const listedTemplates = (list) => list.filter((t) => !t.retired);
 /** A template page for ON-SCREEN previews only: a copy whose empty photo spots point at the template's sample photos
@@ -162,7 +167,7 @@ export const TERMS_NEEDED = 'Please accept the Terms of Use and Privacy Policy t
  *  Asked once per page; an error or an older server counts as not open (the pre-launch state: no general registration). */
 let availP = null;
 export function studioOpen() {
-  availP ||= import('./api.js?v=d30172e145').then(({ publicRpc }) => publicRpc('dc_scrap_studio_availability'))
+  availP ||= import('./api.js?v=4568448c15').then(({ publicRpc }) => publicRpc('dc_scrap_studio_availability'))
     .then((a) => a?.standalone_open === true, () => { availP = null; return false; });
   return availP;
 }
@@ -304,7 +309,7 @@ let welcomeNext = false;
 const takeWelcome = () => { const w = welcomeNext; welcomeNext = false; return w; };
 function welcomeNow() { welcomeNext = true; if (location.hash !== '#/') location.hash = '#/'; else route(); }
 async function newAccountVerifyView() {
-  const { verifyEmailBox } = await import('./gorder.js?v=d30172e145');
+  const { verifyEmailBox } = await import('./gorder.js?v=4568448c15');
   centered(h('div', { class: 'sc-card sc-signin', dataset: { testid: 'new-verify' } }, logo(), h('h1', {}, 'Confirm your email'),
     h('p', { class: 'sc-muted' }, 'Your DayCasion account is created. One more step: confirm your email address.'),
     verifyEmailBox(() => welcomeNow(), { intro: 'We’ll email you a 6-digit code. A confirmed email is needed to redeem a gift or a registration code.' }),
@@ -400,9 +405,9 @@ function newPasswordView() {
 
 
 /** A page drawn with the one renderer, scaled to `width` px (thumbnails). Photos fill in once their links are signed. */
-export function miniPage(page, width, media, index = 1) {
-  const box = pageBox(page.kind, index), k = width / (box.trimW * 96 / 72);
-  const { html } = renderPage(page, { index, asset: VIEW_ASSET, media, editing: false });
+export function miniPage(page, width, media, index = 1, size) {
+  const box = pageBox(page.kind, index, size), k = width / (box.trimW * 96 / 72);
+  const { html } = renderPage(page, { index, asset: VIEW_ASSET, media, editing: false, size });
   const node = htmlNode(html);
   node.style.transform = `translate(${-box.bleed.l * 96 / 72 * k}px, ${-box.bleed.t * 96 / 72 * k}px) scale(${k})`; node.style.transformOrigin = '0 0';
   return h('div', { class: 'sc-mini', style: { width: `${width}px`, height: `${box.trimH / box.trimW * width}px` } }, node);
@@ -432,7 +437,7 @@ async function homeView() {
   // Section 6 Phase 2: standalone is open to this account but needs a confirmed email first (the server's rule): the
   // 6-digit email code, then the page reloads as a standalone Studio
   if (!home.visible && home.standalone?.needs_email_verification === true) {
-    const { verifyEmailBox } = await import('./gorder.js?v=d30172e145');
+    const { verifyEmailBox } = await import('./gorder.js?v=4568448c15');
     if (moved()) return;
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow', dataset: { testid: 'standalone-verify' } },
       h('h1', {}, 'Confirm your email to start your scrapbook'),
@@ -457,7 +462,7 @@ async function homeView() {
   try { emailState = await rpc('dc_account_email_status'); } catch (e) { if (e.message === 'signed-out') return; }
   if (moved()) return;
   if (emailState && emailState.verified === false) {
-    const { verifyEmailBox } = await import('./gorder.js?v=d30172e145');
+    const { verifyEmailBox } = await import('./gorder.js?v=4568448c15');
     if (moved()) return;
     $app.replaceChildren(shell(h('section', { class: 'sc-card sc-narrow', dataset: { testid: 'studio-verify' } },
       h('h1', {}, 'Confirm your email to use ScrapCasion Studio'),
@@ -490,7 +495,7 @@ async function homeView() {
   if (moved()) return;
   for (const card of [...grid.querySelectorAll('[data-cover]'), ...(gSection ? gSection.querySelectorAll('[data-cover]') : [])]) {
     const p = home.projects.find((x) => x.id === card.dataset.cover);
-    card.prepend(miniPage({ kind: 'cover', data: p.cover || {} }, 168, media));
+    card.prepend(miniPage({ kind: 'cover', data: p.cover || {} }, 168, media, 0, p.book_size));
   }
   // Section 6 Phase 2: ScrapCasion is hardcover only: only printed books are listed (no scrapbook eBook exists or can be made)
   const books = home.orders.filter((o) => o.format !== 'ebook');
@@ -621,11 +626,12 @@ export function promptText(title, label, value = '') {
  *  template's pages, and keyboard use (the cards are a radio group: arrow keys, Home and End move the selection). */
 const COVER_W = 168;
 async function newProject(gathering = null) {
-  const list = listedTemplates(await loadTemplates());
+  const size = newBookSize(gathering);
+  const list = listedTemplates(await loadTemplates(size));
   const choice = await dialog((close) => {
     const name = h('input', { type: 'text', maxlength: 80, value: gathering ? gathering.name.slice(0, 80) : 'Our scrapbook', autofocus: true, id: 'new-title', 'aria-label': 'Scrapbook name' });
     let picked = null, filter = '';
-    const coverH = Math.round(COVER_W * pageBox('cover').trimH / pageBox('cover').trimW);
+    const coverH = Math.round(COVER_W * pageBox('cover', 1, size).trimH / pageBox('cover', 1, size).trimW);
     const all = [{ key: null, label: 'Blank scrapbook', description: 'A cover and one empty page. Add pages as you go.', category: 'Start from scratch' }, ...list];
     const detail = h('div', { class: 'sc-tpl-detail', 'aria-live': 'polite', dataset: { testid: 'tpl-detail' } });
     const select = (t, c, focus = false) => {
@@ -634,13 +640,13 @@ async function newProject(gathering = null) {
       if (focus) { c.focus(); c.scrollIntoView({ block: 'nearest' }); }
       detail.replaceChildren(...[h('div', { class: 'sc-tpl-detail-text' }, h('strong', {}, t.label), h('span', { class: 'sc-tpl-cat' }, t.category),
         h('p', { class: 'sc-small' }, t.pages ? `${t.description} Cover and ${t.pages.length - 1} pages.` : t.description)),
-      t.pages ? h('div', { class: 'sc-tpl-strip', 'aria-hidden': 'true' }, t.pages.slice(1).map((p, i) => miniPage(previewPage(t, p), 52, sampleMedia(t), i + 1))) : null].filter(Boolean));
+      t.pages ? h('div', { class: 'sc-tpl-strip', 'aria-hidden': 'true' }, t.pages.slice(1).map((p, i) => miniPage(previewPage(t, p), 52, sampleMedia(t), i + 1, size))) : null].filter(Boolean));
     };
     const cards = all.map((t) => {
       const c = h('button', { type: 'button', role: 'radio', class: 'sc-tpl', 'aria-checked': 'false', tabindex: -1, dataset: { testid: `tpl-${t.key || 'blank'}`, cat: t.category },
         'aria-label': `${t.label}, ${t.category}`, onclick: () => select(t, c), ondblclick: () => { select(t, c); form.requestSubmit(); } },
         h('span', { class: 'sc-tpl-cover', style: { width: `${COVER_W}px`, height: `${coverH}px` } },
-          t.pages ? miniPage(previewPage(t, t.pages[0]), COVER_W, sampleMedia(t), 0) : h('div', { class: 'sc-mini sc-blank', style: { width: `${COVER_W}px`, height: `${coverH}px` } }, icon('plus', 30))),
+          t.pages ? miniPage(previewPage(t, t.pages[0]), COVER_W, sampleMedia(t), 0, size) : h('div', { class: 'sc-mini sc-blank', style: { width: `${COVER_W}px`, height: `${coverH}px` } }, icon('plus', 30))),
         h('strong', {}, t.label), h('span', { class: 'sc-tpl-cat' }, t.category));
       return c;
     });
@@ -724,7 +730,7 @@ async function phoneView() {
   const at = location.hash, hit = PHONE_ELSEWHERE.find(([re]) => re.test(at));
   const note = hit ? `${hit[1]} available on a computer: on a desktop or laptop, go to DayCasion.com and choose ScrapCasion Studio. On this phone you can add photos.` : '';
   if (at !== '#/upload') { history.replaceState(null, '', location.pathname + location.search + '#/upload'); current = location.hash; }
-  const { uploadView } = await import('./upload.js?v=d30172e145');
+  const { uploadView } = await import('./upload.js?v=4568448c15');
   return uploadView($app, { signOutNow, phone: true, note, explain: endedGatherings, welcome: takeWelcome() });
 }
 
@@ -761,12 +767,12 @@ export async function route() {
   }
   if (isPhone()) return phoneView(); // phones: only Add photos (any other address says where it is)
   if (location.hash === '#/account') return accountView($app); // Account: who you are, plan, Gatherings, delete (phones and computers)
-  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=d30172e145'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
+  if (location.hash === '#/upload') { const { uploadView } = await import('./upload.js?v=4568448c15'); return uploadView($app, { signOutNow }); } // Add photos: phones and computers
   const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})(\/preview)?$/);
-  if (m && m[2]) { const { previewView } = await import('./preview.js?v=d30172e145'); return previewView(m[1], $app); }
+  if (m && m[2]) { const { previewView } = await import('./preview.js?v=4568448c15'); return previewView(m[1], $app); }
   if (m) {
     if (!isDesktop()) return needsComputerView(m[1]); // explained (never a silent redirect); opens once the window qualifies
-    const { editorView } = await import('./editor.js?v=d30172e145'); return editorView(m[1], $app);
+    const { editorView } = await import('./editor.js?v=4568448c15'); return editorView(m[1], $app);
   }
   return homeView();
 }

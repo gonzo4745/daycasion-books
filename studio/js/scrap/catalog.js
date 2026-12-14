@@ -4,9 +4,9 @@
 // Library expansion (studio-assets): extra shapes and photo frames (decor.mjs), extra patterns (patterns_ext.mjs) and the
 // raster textures and full-page backgrounds generated from the asset manifest (library_data.mjs) are APPENDED to the
 // original lists below; every original key keeps its exact meaning.
-import { DECOR_SHAPES, DECOR_FRAMES } from './decor.js?v=d30172e145';
-import { PATTERNS_EXT } from './patterns_ext.js?v=d30172e145';
-import { LIB_TEXTURES, LIB_BACKGROUNDS } from './library_data.js?v=d30172e145';
+import { DECOR_SHAPES, DECOR_FRAMES } from './decor.js?v=4568448c15';
+import { PATTERNS_EXT } from './patterns_ext.js?v=4568448c15';
+import { LIB_TEXTURES, LIB_BACKGROUNDS } from './library_data.js?v=4568448c15';
 
 // Geometry in points (72 per inch). Interior pages: 8 x 10 in trim + 0.125 in bleed (RPI 8 x 10 ImageWrap hardcover,
 // as Keepsakes). The cover is the front panel of RPI's cover template: 8.25 x 10.25 in board area, 0.75 in wrap
@@ -14,15 +14,51 @@ import { LIB_TEXTURES, LIB_BACKGROUNDS } from './library_data.js?v=d30172e145';
 export const INTERIOR = { trimW: 576, trimH: 720, bleed: 9, safe: 27, gutter: 45 };
 export const COVER = { trimW: 594, trimH: 738, wrap: 54, hinge: 36, safe: 36 };
 
+// Book sizes (Dec 2026). Each scrapbook keeps the size it was created with, for good (scrap_projects.book_size; the
+// frozen design's `size`). 'hc8x10' is every scrapbook made before 8.5 x 11 and keeps exactly the geometry above.
+// 'hc85x11': RPI's 8.5 x 11 ImageWrap hardcover (BKPH_HCIW_STD_8.500x11.000IN_80C_GL_40_100T_GLS_44; RPI catalog
+// specification): interior 612 x 792 pt trim + 9 pt bleed; cover post-trim 630 x 810 pt (8.75 x 11.25 in board area),
+// the same 54 pt wrap, 36 pt hinge and spine widths as the 8 x 10.
+export const SIZES = {
+  hc8x10: { key: 'hc8x10', label: '8 × 10 in', short: '8 × 10', w_in: 8, h_in: 10, interior: INTERIOR, cover: COVER,
+    sku: 'BKPH_HCIW_STD_8.000x10.000IN_80C_GL_40_100T_GLS_44' },
+  hc85x11: { key: 'hc85x11', label: '8.5 × 11 in', short: '8.5 × 11', w_in: 8.5, h_in: 11,
+    interior: { trimW: 612, trimH: 792, bleed: 9, safe: 27, gutter: 45 }, cover: { trimW: 630, trimH: 810, wrap: 54, hinge: 36, safe: 36 },
+    sku: 'BKPH_HCIW_STD_8.500x11.000IN_80C_GL_40_100T_GLS_44' },
+};
+export const SIZE_KEYS = new Set(Object.keys(SIZES));
+export const DEFAULT_SIZE = 'hc8x10';
+/** A size key from saved data: anything unknown or missing is the original 8 x 10. */
+export const sizeKey = (k) => (SIZE_KEYS.has(k) ? k : DEFAULT_SIZE);
+export const sizeOf = (k) => SIZES[sizeKey(k)];
+
+// RPI catalog: ImageWrap hardcover spine widths (pt) by page-count range, 100 lb gloss interior (identical for 8 x 10
+// and 8.5 x 11; book-engine cover.mjs HARDCOVER_SPINE_RANGES)
+export const HARDCOVER_SPINE_RANGES = [[20, 60, 19.152], [62, 130, 31.896], [132, 200, 44.64], [202, 270, 57.384],
+  [272, 340, 70.128], [342, 410, 82.872], [412, 480, 95.76], [482, 550, 108.36]];
+/** RPI's cover template for a size and page count (back, spine, front, each with the wrap), in the same shape as
+ *  cover.mjs coverGeometry('hardcover', pages) (which the 8 x 10 keeps using, unchanged). */
+export function coverSpread(size, pages) {
+  const S = sizeOf(size), range = HARDCOVER_SPINE_RANGES.find(([a, b]) => pages >= a && pages <= b);
+  if (!range) throw Object.assign(new Error(`cover_pages_out_of_range:${pages}`), { retryable: false });
+  const spine = range[2], { wrap, trimW: panel, trimH, hinge, safe } = S.cover;
+  return { format: 'hardcover', size: S.key, pages, spine, width: 2 * (wrap + panel) + spine, height: trimH + 2 * wrap, edge: wrap, panel, hinge, safe,
+    back: { x: wrap, w: panel }, spineX: wrap + panel, front: { x: wrap + panel + spine, w: panel }, trimTop: wrap, trimH };
+}
+/** Page proportions (trim width / height), for previews and the flipbook. */
+export const pageAspect = (size) => (sizeKey(size) === 'hc8x10' ? 0.8 : +(sizeOf(size).interior.trimW / sizeOf(size).interior.trimH).toFixed(4));
+
 /** The page box: trim size, bleed on each side, safe margins on each side (pt). `index`: interior page number
- *  (1 = the first page after the cover, a right-hand page; odd pages have the binding on the left). */
-export function pageBox(kind, index = 1) {
+ *  (1 = the first page after the cover, a right-hand page; odd pages have the binding on the left). `size`: the
+ *  scrapbook's size key (default and unknown: 8 x 10). */
+export function pageBox(kind, index = 1, size = DEFAULT_SIZE) {
+  const S = sizeOf(size);
   if (kind === 'cover') {
-    const { trimW, trimH, wrap, hinge, safe } = COVER;
+    const { trimW, trimH, wrap, hinge, safe } = S.cover;
     return { kind, trimW, trimH, bleed: { t: wrap, r: wrap, b: wrap, l: 0 }, safe: { t: safe, r: safe, b: safe, l: hinge },
       outW: trimW + wrap, outH: trimH + 2 * wrap };
   }
-  const { trimW, trimH, bleed, safe, gutter } = INTERIOR;
+  const { trimW, trimH, bleed, safe, gutter } = S.interior;
   const right = index % 2 === 1; // recto: the binding is on its left
   return { kind, trimW, trimH, bleed: { t: bleed, r: bleed, b: bleed, l: bleed },
     safe: { t: safe, b: safe, l: right ? gutter : safe, r: right ? safe : gutter }, outW: trimW + 2 * bleed, outH: trimH + 2 * bleed };

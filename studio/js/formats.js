@@ -11,9 +11,9 @@
 // no dedication page yet and can't be previewed (the server's message, DEDICATION_MISSING).
 // The meeting link is shown only when the server gives it (registered attendees only) and only if it is an https link
 // to Zoom (zoom.us, *.zoom.us) or Microsoft Teams (teams.microsoft.com, teams.live.com), opened in a new tab.
-import { h, btn, toast, htmlNode } from './ui.js?v=d30172e145';
-import { rpc } from './api.js?v=d30172e145';
-import { pageBox } from './scrap/catalog.js?v=d30172e145';
+import { h, btn, toast, htmlNode } from './ui.js?v=4568448c15';
+import { rpc } from './api.js?v=4568448c15';
+import { pageBox } from './scrap/catalog.js?v=4568448c15';
 
 export const FORMAT_LABEL = { in_person: 'In person', virtual: 'Virtual', hybrid: 'Hybrid (in person and online)' };
 export const ATTEND_LABEL = { onsite: 'In person (on site)', remote: 'Remotely (online)' };
@@ -207,8 +207,8 @@ const cleanMessage = (m) => (typeof m !== 'string' ? '' : m.replace(/\r\n?|[\u20
 const messageSize = (m) => { const lines = m.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil([...l].length / 52)), 0); return lines <= 6 ? 13 : lines <= 7 ? 12 : 11; };
 /** The page at full size with bleed (printed page 1, a right-hand page), like a renderPage() page. The logo is shown as
  *  a labelled box (the printed page uses the company's logo file). */
-export function dedicationHtml(d) {
-  const b = pageBox('page', 1);
+export function dedicationHtml(d, size) {
+  const b = pageBox('page', 1, size);
   const L = b.bleed.l + b.safe.l, T = b.bleed.t + b.safe.t, W = b.trimW - b.safe.l - b.safe.r, H = b.trimH - b.safe.t - b.safe.b;
   const name = String(d?.company_name || 'Your company'), msg = cleanMessage(d?.message);
   return `<div class="sc-page" data-kind="dedication" data-testid="dedication-page" style="width:${b.outW}pt;height:${b.outH}pt;background:#FFFFFF">`
@@ -224,9 +224,9 @@ export function dedicationHtml(d) {
     + `</div></div>`;
 }
 /** The page scaled to `width` px (the page strip), trimmed like miniPage. */
-export function dedicationMini(d, width) {
-  const box = pageBox('page', 1), k = width / (box.trimW * 96 / 72);
-  const node = htmlNode(dedicationHtml(d));
+export function dedicationMini(d, width, size) {
+  const box = pageBox('page', 1, size), k = width / (box.trimW * 96 / 72);
+  const node = htmlNode(dedicationHtml(d, size));
   node.style.transform = `translate(${-box.bleed.l * 96 / 72 * k}px, ${-box.bleed.t * 96 / 72 * k}px) scale(${k})`; node.style.transformOrigin = '0 0';
   return h('div', { class: 'sc-mini', style: { width: `${width}px`, height: `${box.trimH / box.trimW * width}px` } }, node);
 }

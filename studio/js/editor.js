@@ -1,16 +1,16 @@
 // ScrapCasion Studio editor. The page on the canvas is the renderer's HTML (scene.mjs, the same code the book worker
 // prints), scaled; selection handles, guides and the crop view are drawn in a separate layer above it and never print.
-import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=d30172e145';
-import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=d30172e145';
-import { Doc } from './doc.js?v=d30172e145';
-import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=d30172e145';
-import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=d30172e145';
-import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=d30172e145';
-import { pageBox, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=d30172e145';
-import { libraryPanel } from './library.js?v=d30172e145';
-import { lapsedRetained } from './account.js?v=d30172e145';
-import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=d30172e145';
-import { standaloneWindow } from './standalone.js?v=d30172e145';
+import { h, btn, icon, toast, dialog, confirmDialog, morph, htmlNode, uuid, shortId, money } from './ui.js?v=4568448c15';
+import { rpc, signed, linkOf, freshLink, refreshLink } from './api.js?v=4568448c15';
+import { Doc } from './doc.js?v=4568448c15';
+import { ASSET, VIEW_ASSET, loadTemplates, listedTemplates, previewPage, sampleMedia, miniPage, promptText, state } from './app.js?v=4568448c15';
+import { loadLibrary, filterRows, facets, spriteThumb, pagedGrid } from './assets.js?v=4568448c15';
+import { renderPage, photoGeometry, photoArea, shapeSvg, elementHtml } from './scrap/scene.js?v=4568448c15';
+import { pageBox, sizeKey, FONTS, PALETTE, PATTERNS, TEXTURES, FRAMES, SHAPES, DEFAULTS, patternSvg, fontOf, color as hex } from './scrap/catalog.js?v=4568448c15';
+import { libraryPanel } from './library.js?v=4568448c15';
+import { lapsedRetained } from './account.js?v=4568448c15';
+import { dedicationHtml, dedicationMini, pageCap, capMessage, DEDICATION_LABEL, DEDICATION_MISSING, dedicationMissing, COMPANY_SETS } from './formats.js?v=4568448c15';
+import { standaloneWindow } from './standalone.js?v=4568448c15';
 
 const PX = 96 / 72;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -47,11 +47,14 @@ export async function editorView(projectId, $app) {
   $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-spinner' })));
   let project, templates, assetLib = null; // assetLib: the asset library index, fetched the first time a panel (or a sticker size check) needs it
   try {
-    [project, templates] = await Promise.all([rpc('dc_scrap_project_get', { p_project_id: projectId }), loadTemplates()]);
+    project = await rpc('dc_scrap_project_get', { p_project_id: projectId });
+    // the scrapbook's own size (recorded when it was created; every older scrapbook is 8 x 10) and its size's templates
+    templates = await loadTemplates(sizeKey(project.book_size));
   } catch (e) {
     $app.replaceChildren(h('div', { class: 'sc-center' }, h('div', { class: 'sc-card sc-narrow' }, h('p', { class: 'sc-error' }, e.message), btn('Back to my scrapbooks', () => { location.hash = '#/'; }, { kind: 'primary' }))));
     return;
   }
+  const SIZE = sizeKey(project.book_size); // every page, thumbnail, guide and preview of this scrapbook uses its own size
   // the Studio's home data (standalone ScrapCasion, a standalone scrapbook's window): read once if the editor was opened
   // directly (a link or a reload), or again when it predates this scrapbook (just created)
   if (!state.home || !(state.home.projects || []).some((x) => x.id === project.id)) { try { state.home = await rpc('dc_scrap_home', { p_include_events: true }); } catch (e) { /* the server still decides */ } }
@@ -122,7 +125,7 @@ export async function editorView(projectId, $app) {
   const pageIndex = () => doc.pages.indexOf(page());
   const els = () => page().data.els || (page().data.els = []);
   const selected = () => (E.sel ? els().find((e) => e.id === E.sel) : null);
-  const box = () => (E.ded ? pageBox('page', 1) : pageBox(page().kind, printedAt(pageIndex())));
+  const box = () => (E.ded ? pageBox('page', 1, SIZE) : pageBox(page().kind, printedAt(pageIndex()), SIZE));
 
   // ---- layout
   const status = h('span', { class: 'sc-status', role: 'status', dataset: { testid: 'save-status' } });
@@ -169,10 +172,10 @@ export async function editorView(projectId, $app) {
     stage.style.width = `${b.outW * PX * z}px`; stage.style.height = `${b.outH * PX * z}px`;
     if (E.editingText) { drawOverlay(); return; } // typing: the page isn't redrawn under the cursor
     if (E.ded) { // the dedication page: an approximation of the printed page, never editable
-      const node = htmlNode(dedicationHtml(ded)); node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0'; node.dataset.pid = 'ded';
+      const node = htmlNode(dedicationHtml(ded, SIZE)); node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0'; node.dataset.pid = 'ded';
       pageHolder.replaceChildren(node); drawOverlay(); return;
     }
-    const { html } = renderPage(page(), { index: printedAt(pageIndex()), asset: VIEW_ASSET, media: resolver, editing: true });
+    const { html } = renderPage(page(), { index: printedAt(pageIndex()), asset: VIEW_ASSET, media: resolver, editing: true, size: SIZE });
     const node = htmlNode(html);
     node.style.transform = `scale(${z})`; node.style.transformOrigin = '0 0';
     const old = pageHolder.firstElementChild;
@@ -269,7 +272,7 @@ export async function editorView(projectId, $app) {
         ondragover: (e) => { if (i > 0 && [...e.dataTransfer.types].includes('text/x-scrap-page')) { e.preventDefault(); t.classList.add('drop'); } },
         ondragleave: () => t.classList.remove('drop'),
         ondrop: (e) => { e.preventDefault(); t.classList.remove('drop'); const id = e.dataTransfer.getData('text/x-scrap-page'); if (id && id !== p.id) movePageTo(id, i); } },
-        miniPage(p, 74, thumbResolver, printedAt(i)), h('span', {}, i ? String(i) : 'Cover'));
+        miniPage(p, 74, thumbResolver, printedAt(i), SIZE), h('span', {}, i ? String(i) : 'Cover'));
       if (!E.ded && p.id === E.cur) t.classList.add('on'); else t.classList.remove('on');
       return t;
     });
@@ -277,7 +280,7 @@ export async function editorView(projectId, $app) {
     if (ded) items.splice(1, 0, h('div', { class: `sc-thumb sc-thumb-ded${E.ded ? ' on' : ''}`, tabindex: '0', role: 'button', draggable: 'false',
       'aria-label': `${DEDICATION_LABEL}. It can’t be edited.`, title: `${DEDICATION_LABEL}: it can’t be edited, moved or deleted`, dataset: { testid: 'thumb-ded', locked: 'true' },
       onclick: () => go('ded'), onkeydown: (e) => { if (e.key === 'Enter') go('ded'); } },
-      dedicationMini(ded, 74), h('span', {}, icon('lock', 11), ' Dedication')));
+      dedicationMini(ded, 74, SIZE), h('span', {}, icon('lock', 11), ' Dedication')));
     strip.replaceChildren(...items);
     const n = doc.pages.length - 1, all = n + off, printed = Math.max(20, all + (all % 2));
     stripBar.replaceChildren(h('span', { class: 'sc-muted', dataset: { testid: 'page-count' } }, `${n} page${n === 1 ? '' : 's'}${off ? ' + the dedication page' : ''}${printed !== all ? ` · prints as ${printed} (blank pages added at the end)` : ''}`),
@@ -291,7 +294,7 @@ export async function editorView(projectId, $app) {
   }
   function refreshThumb() {
     clearTimeout(stripTimer);
-    stripTimer = setTimeout(() => { const t = strip.querySelector(`[data-pid="${E.cur}"]`); if (t) t.firstElementChild.replaceWith(miniPage(page(), 74, thumbResolver, printedAt(pageIndex()))); }, 350);
+    stripTimer = setTimeout(() => { const t = strip.querySelector(`[data-pid="${E.cur}"]`); if (t) t.firstElementChild.replaceWith(miniPage(page(), 74, thumbResolver, printedAt(pageIndex()), SIZE)); }, 350);
   }
   function go(id) {
     if (E.editingText) endText();
@@ -631,7 +634,7 @@ export async function editorView(projectId, $app) {
           const data = structuredClone(p.data); for (const e of data.els) e.id = shortId();
           if (cover) { if ((page().data.els || []).length && !(await confirmDialog('Replace the cover design?', 'The cover’s current design will be replaced. You can undo this.', 'Replace cover'))) return;
             edit(() => { page().data = data; }); renderAll(); } else addPage(data);
-        } }, miniPage(previewPage(t, p), 92, sampleMedia(t), 1)))))));
+        } }, miniPage(previewPage(t, p), 92, sampleMedia(t), 1, SIZE)))))));
   }
   // A slider: the value shown at once, the page redrawn at most once a frame while it moves. Pressed (mouse, trackpad,
   // touch), autosave waits until it is let go (doc.hold/release: one save and one undo step per drag; the journal keeps

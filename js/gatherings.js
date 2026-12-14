@@ -655,6 +655,9 @@
   // by the event name (without it the card shows the "company name missing" state: no preview can be made); the
   // optional dedication message is printed under the title and date; a gifting book's date line is the recipient's line
   // (set under Recipients), else the program's occasion line, else the program date.
+  // ScrapCasion 8.5 x 11 (Dec 2026): each Gathering keeps the book size it was created with (dc_gathering_admin_detail.book_size)
+  const BOOK_SIZE = { hc8x10: '8 × 10 in', hc85x11: '8.5 × 11 in' };
+  const bookSize = (g) => BOOK_SIZE[g && g.book_size] || BOOK_SIZE.hc8x10;
   function dedicationCard(g, o) {
     if (g.event_type !== 'corporate') return null;
     const d = o.ok ? o.data : {}, gift = gifting(g), R5 = r5(g), pr = d.pricing || {};
@@ -677,7 +680,7 @@
     const ns = company.length <= 24 ? 24 : company.length <= 44 ? 20 : company.length <= 90 ? 17 : 15; // (the book engine's sizes, pt)
     const mlen = [...message].length, ms = mlen <= 160 ? 13 : mlen <= 280 ? 12 : 11; // (the engine prints 13 pt, stepping down to 11 pt to fit its box)
     const who = gift ? 'recipient' : 'attendee';
-    const page = el('div', { class: `gded-page${company ? '' : ' gded-missing'}`, 'data-testid': 'g-dedication-page', role: 'img',
+    const page = el('div', { class: `gded-page${g.book_size === 'hc85x11' ? ' letter' : ''}${company ? '' : ' gded-missing'}`, 'data-testid': 'g-dedication-page', role: 'img',
       'aria-label': company ? `Dedication page: ${company}, ${title}${date ? `, ${date}` : ''}${message ? `. ${message}` : ''}` : 'Dedication page not ready: the company name is missing' },
       el('div', { class: 'gded-inner' }, company && d.logo?.path ? logoBox : null,
         company ? el('div', { class: 'gded-company', 'data-testid': 'g-ded-company', style: `font-size:calc(${ns} * var(--gded-pt))`, text: company })
@@ -695,7 +698,7 @@
       el('p', { class: 'small muted', 'data-testid': 'g-ded-pages', text: R5 ? `It is the first interior page of every ${who}'s book and counts within the ${printed} printed pages (${who}s make up to ${printed - 1} pages after the cover). Each preview keeps the page as it was when the preview was made; after a change, ${who}s make a new preview before approving.`
         : `It is the first interior page of every ${who}'s book and counts within the 80 pages (customers make up to 79). Each preview keeps the page as it was when the preview was made; after a change, ${who}s make a new preview before approving.` })];
     return el('section', { class: 'card', 'data-sec': 'dedication', 'data-testid': 'g-dedication' }, el('h2', { text: 'Dedication page' }),
-      el('p', { class: 'small muted', text: `Preview of the page as the book will show it (the printed page uses the book fonts at 8 × 10 in). The company sets all of its text through DayCasion (Settings${gift ? ', and each recipient\'s line under Recipients' : ''}); ${who}s can't change it.` }),
+      el('p', { class: 'small muted', text: `Preview of the page as the book will show it (the printed page uses the book fonts at ${bookSize(g)}). The company sets all of its text through DayCasion (Settings${gift ? ', and each recipient\'s line under Recipients' : ''}); ${who}s can't change it.` }),
       el('div', { class: 'gded' }, page, el('div', { class: 'gded-notes' }, notes)));
   }
 
@@ -730,7 +733,7 @@
             return `${i.invoice_number}: ${i.plan_paid ? (n === 1 ? 'paid in full upfront (counts as funded)' : 'deposit and balance paid (counts as funded)')
               : n === 1 ? 'the 100% deposit isn\'t paid yet (not funded until it is)' : `${(i.split_into || []).filter((c) => c.status === 'paid').length} of 2 parts paid (not funded until both are paid)`}`; }).join(' · ')]] : []),
         [R5 ? 'Company name' : boss, d.employer_name || (R5 ? 'Missing: required before authorizing (enter it under Settings)' : '—')], ['Front-cover logo', d.logo ? `${d.logo.width} × ${d.logo.height} px (set ${when(d.logo.updated_at)})` : 'None']] : []),
-      ['Book price', `${usd(pr.book_cents)} + ${usd(pr.shipping_cents)} shipping per copy · 8 × 10 in · `
+      ['Book price', `${usd(pr.book_cents)} + ${usd(pr.shipping_cents)} shipping per copy · ${bookSize(g)} · `
         + (corp && pr.corporate_max_pages ? `up to ${pr.corporate_max_pages} printed pages incl. the dedication page (no paid extra pages)` : `up to ${pr.max_pages} pages`)]]
       .flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
     if (corp) {
